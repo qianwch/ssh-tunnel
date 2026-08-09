@@ -45,6 +45,8 @@ final class TunnelController: ObservableObject {
     private static let stabilityPeriod: TimeInterval = 30
     /// 手动断开后 SIGTERM → SIGKILL 的宽限
     private static let killGrace: TimeInterval = 3
+    /// reconnect() 等待旧进程退出的超时兜底
+    private static let reconnectExitGrace: TimeInterval = 4
 
     @Published private(set) var state: TunnelState = .disconnected
     private(set) var config: TunnelConfig
@@ -107,6 +109,31 @@ final class TunnelController: ObservableObject {
         state = .disconnected
     }
 
+    /// 断开并重连；若旧进程尚在，等它真正退出（超时兜底 4 秒）再拉起新进程，
+    /// 避免旧 ssh 未释放监听端口导致 "Address already in use" 误判为 error(.portInUse)。
+    func reconnect() {
+        guard let old = handle else {
+            disconnect()
+            connect()
+            return
+        }
+        disconnect()  // SIGTERM 旧进程、注销登记、取消全部计时器
+        attempt = 0
+        state = .connecting
+        // 旧进程退出或超时兜底（先到者生效）后再拉起；
+        // state/handle 守卫：期间用户手动断开或连接则放弃本次延迟拉起。
+        let proceed: @MainActor () -> Void = { [weak self] in
+            guard let self, self.state == .connecting, self.handle == nil else { return }
+            self.pendingRetry?.cancel()
+            self.pendingRetry = nil
+            self.startProcess()
+        }
+        // disconnect() 已把 handle 置 nil，旧句柄迟到的 handleExit 会被身份比对忽略，
+        // 此处改接其退出事件用于触发重启（句柄对已退出进程会立即补发回调）。
+        old.onExit = { _ in MainActor.assumeIsolated { proceed() } }
+        pendingRetry = scheduler.schedule(after: Self.reconnectExitGrace) { proceed() }
+    }
+
     /// 收养 reconcile 核验通过的既有进程：直接标记 connected，退出事件走正常重连路径。
     /// 已死 pid 由 launcher.adopt 补发 onExit（异步），随后进入重连。
     func adopt(record: RunningRecord) {
@@ -150,8 +177,9 @@ final class TunnelController: ObservableObject {
         do {
             h = try launcher.launch(argv: argv, env: env)
         } catch {
-            // 拉起失败（如 ssh 不存在）：走重连路径，不让状态卡死
-            scheduleReconnect()
+            // 拉起失败（如 ssh 二进制不存在）：可见错误态，不自动重连（设计文档 §9）
+            cancelAllTimers()
+            state = .error(.launchFailed)
             return
         }
         handle = h

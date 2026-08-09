@@ -11,6 +11,11 @@ final class TunnelManager: ObservableObject {
 
     @Published private(set) var controllers: [TunnelController] = []
 
+    /// 控制器状态变更转发订阅（key = 隧道 id）：
+    /// controllers 数组本身不变时，单个控制器的 state 变化也要驱动
+    /// manager 的 objectWillChange（菜单栏图标绑定 aggregateIcon）。
+    private var stateSubscriptions: [UUID: AnyCancellable] = [:]
+
     private let configStore: ConfigStore
     private let keychain: KeychainStore
     private let launcher: ProcessLaunching
@@ -41,6 +46,7 @@ final class TunnelManager: ObservableObject {
 
     /// 应用启动：读配置 → 建控制器 → reconcile 收养存活进程 → autoConnect 拉起 → 网络监听
     func bootstrap() {
+        stateSubscriptions.removeAll()
         controllers = configStore.load().map(makeController)
 
         let adoptable = registry.reconcile()
@@ -85,6 +91,7 @@ final class TunnelManager: ObservableObject {
         guard let index = controllers.firstIndex(where: { $0.config.id == id }) else { return }
         controllers[index].disconnect()
         try? keychain.delete(id: id)
+        stateSubscriptions.removeValue(forKey: id)
         controllers.remove(at: index)
         persist()
     }
@@ -100,9 +107,8 @@ final class TunnelManager: ObservableObject {
     }
 
     func reconnect(id: UUID) {
-        guard let controller = controller(id: id) else { return }
-        controller.disconnect()
-        controller.connect()
+        // 控制器内部等待旧进程退出后再拉起，规避端口未释放的竞态
+        controller(id: id)?.reconnect()
     }
 
     func disconnectAll() {
@@ -148,12 +154,16 @@ final class TunnelManager: ObservableObject {
     // MARK: - UI 聚合
 
     /// 菜单栏图标（SF Symbol）：
-    /// - 任一隧道 error → "exclamationmark.shield"
+    /// - 任一隧道 error → "exclamationmark.shield"（错误优先，最需要用户注意）
     /// - 无隧道或全部 disconnected → "lock.slash"
-    /// - 活跃隧道全部 connected → "lock.fill"
-    /// - 其余（有 connecting/reconnecting）→ "lock"
+    /// - 活跃（非 disconnected）隧道全部 connected → "lock.fill"
+    /// - 其余（存在 connecting/reconnecting）→ "lock"
     var aggregateIcon: String {
-        let states = controllers.map(\.state)
+        Self.aggregateIcon(for: controllers.map(\.state))
+    }
+
+    /// 纯函数版本（可单测）
+    nonisolated static func aggregateIcon(for states: [TunnelState]) -> String {
         if states.contains(where: { if case .error = $0 { return true } else { return false } }) {
             return "exclamationmark.shield"
         }
@@ -167,13 +177,17 @@ final class TunnelManager: ObservableObject {
     // MARK: - 私有
 
     private func makeController(_ config: TunnelConfig) -> TunnelController {
-        TunnelController(
+        let controller = TunnelController(
             config: config,
             launcher: launcher,
             registry: registry,
             scheduler: scheduler,
             processProbe: processProbe
         )
+        // 转发控制器变更（state 等）到 manager，驱动菜单栏图标刷新
+        stateSubscriptions[config.id] = controller.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+        return controller
     }
 
     private func controller(id: UUID) -> TunnelController? {

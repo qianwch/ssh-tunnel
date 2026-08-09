@@ -286,6 +286,23 @@ final class TunnelControllerTests: XCTestCase {
             stderr: "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!", kind: .hostKeyChanged)
     }
 
+    func testLaunchFailureSetsVisibleErrorWithoutReconnect() {
+        launcher.failNextLaunch = true
+        let c = makeController()
+        c.connect()
+
+        // 拉起失败（如 ssh 二进制不存在）→ 可见错误态，不调度自动重连
+        XCTAssertEqual(c.state, .error(.launchFailed))
+        XCTAssertEqual(scheduler.pendingDelays, [])
+        XCTAssertEqual(registry.allPIDs(), [])
+
+        // error 态允许手动重试
+        launcher.failNextLaunch = false
+        c.connect()
+        XCTAssertEqual(c.state, .connecting)
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
+    }
+
     // MARK: 5. 手动断开
 
     func testDisconnectTerminatesAndIgnoresLateExit() {
@@ -329,6 +346,59 @@ final class TunnelControllerTests: XCTestCase {
         launcher.handles[0].fireExit(-1)
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
         XCTAssertEqual(scheduler.pendingDelays, [1])
+    }
+
+    // MARK: 6b. reconnect：等待旧进程退出后再拉起（避免端口未释放竞态）
+
+    func testReconnectWaitsForOldProcessExitBeforeRelaunch() {
+        let c = makeController()
+        connectUntilConnected(c)
+
+        c.reconnect()
+        // 旧进程收到 SIGTERM，但新进程尚未拉起
+        XCTAssertEqual(launcher.handles[0].terminateCount, 1)
+        XCTAssertEqual(c.state, .connecting)
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
+
+        // 旧进程真正退出 → 立即拉起新进程
+        launcher.handles[0].fireExit()
+        XCTAssertEqual(launcher.launchedArgv.count, 2)
+        XCTAssertEqual(c.state, .connecting)
+
+        // 超时兜底任务已取消，不会二次拉起
+        XCTAssertFalse(scheduler.fireFirstPending(delay: 4))
+        XCTAssertEqual(launcher.launchedArgv.count, 2)
+    }
+
+    func testReconnectTimeoutFallbackRelaunchesWhenOldProcessHangs() {
+        let c = makeController()
+        connectUntilConnected(c)
+
+        c.reconnect()
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
+
+        // 旧进程迟迟不退出 → 4 秒兜底后仍拉起新进程
+        XCTAssertTrue(scheduler.fireFirstPending(delay: 4))
+        XCTAssertEqual(launcher.launchedArgv.count, 2)
+        XCTAssertEqual(c.state, .connecting)
+    }
+
+    func testReconnectAbortsWhenUserDisconnectsDuringWait() {
+        let c = makeController()
+        connectUntilConnected(c)
+
+        c.reconnect()
+        c.disconnect()  // 等待窗口内用户手动断开
+        launcher.handles[0].fireExit()
+        XCTAssertEqual(c.state, .disconnected)
+        XCTAssertEqual(launcher.launchedArgv.count, 1)  // 不再拉起
+    }
+
+    func testReconnectWhenDisconnectedJustConnects() {
+        let c = makeController()
+        c.reconnect()
+        XCTAssertEqual(c.state, .connecting)
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
     }
 
     // MARK: 7. 网络事件
