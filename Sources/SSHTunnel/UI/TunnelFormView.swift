@@ -158,7 +158,17 @@ struct TunnelFormView: View {
         if authChoice == .keyFile {
             guard !keyPath.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         }
+        // 需要秘密的认证方式：首次保存必须输入秘密；已有存量时留空表示保持不变
+        if needsSecret {
+            let secretInput = authChoice == .password ? password : passphrase
+            if secretInput.isEmpty && !hasStoredSecret { return false }
+        }
         return true
+    }
+
+    /// 当前选择的认证方式是否需要秘密（密码 / 带口令密钥）
+    private var needsSecret: Bool {
+        authChoice == .password || (authChoice == .keyFile && hasPassphrase)
     }
 
     /// 秘密输入框占位：提示是否已有存量秘密（绝不回显既有秘密本身）
@@ -217,6 +227,14 @@ struct TunnelFormView: View {
                 saveError = L("form.error.keychain")
                 return
             }
+        } else if !needsSecret {
+            // 切换到无秘密认证：清理既有钥匙串条目，避免旧秘密日后被静默复用
+            do {
+                try KeychainStore().delete(id: draft.id)
+            } catch {
+                saveError = L("form.error.keychain")
+                return
+            }
         }
         saveError = nil
         manager.updateTunnel(draft)
@@ -224,6 +242,8 @@ struct TunnelFormView: View {
             hasStoredSecret = true
             passphrase = ""
             password = ""
+        } else if !needsSecret {
+            hasStoredSecret = false
         }
 
         // 正在运行的隧道：确认后重连以生效，否则下次连接生效

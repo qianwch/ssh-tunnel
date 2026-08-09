@@ -23,6 +23,10 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            // 每次展示时重读系统状态：外部（系统设置里）改动也能反映到开关
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
     }
 
     private func setLaunchAtLogin(_ enable: Bool) {

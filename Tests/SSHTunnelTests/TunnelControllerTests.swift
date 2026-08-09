@@ -394,6 +394,29 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(launcher.launchedArgv.count, 1)  // 不再拉起
     }
 
+    func testDuplicateReconnectDuringWaitIsIgnored() {
+        let c = makeController()
+        connectUntilConnected(c)
+
+        c.reconnect()
+        XCTAssertEqual(launcher.handles[0].terminateCount, 1)
+        XCTAssertEqual(c.state, .connecting)
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
+
+        // 等待窗口内重复 reconnect()：幂等忽略，不得绕过等待立即拉起
+        c.reconnect()
+        XCTAssertEqual(launcher.launchedArgv.count, 1)
+        XCTAssertEqual(c.state, .connecting)
+
+        // 旧进程真正退出 → 只拉起一个新进程
+        launcher.handles[0].fireExit()
+        XCTAssertEqual(launcher.launchedArgv.count, 2)
+
+        // 超时兜底任务已取消，不会再次拉起
+        XCTAssertFalse(scheduler.fireFirstPending(delay: 4))
+        XCTAssertEqual(launcher.launchedArgv.count, 2)
+    }
+
     func testReconnectWhenDisconnectedJustConnects() {
         let c = makeController()
         c.reconnect()

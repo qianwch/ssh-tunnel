@@ -29,5 +29,5 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSHumanReadableCopyright</key><string></string>
 </dict></plist>
 PLIST
-codesign --force --deep -s - "$APP"
+codesign --force -s - "$APP"
 echo "Built: $APP"

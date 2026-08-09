@@ -64,6 +64,8 @@ final class TunnelController: ObservableObject {
     private var pendingRetry: SchedulerCancellable?
     private var portPollTimer: SchedulerCancellable?
     private var stabilityTimer: SchedulerCancellable?
+    /// reconnect() 正在等待旧进程退出（此窗口内重复 reconnect() 幂等忽略）
+    private var waitingForOldExit = false
 
     init(
         config: TunnelConfig,
@@ -98,6 +100,7 @@ final class TunnelController: ObservableObject {
 
     func disconnect() {
         cancelAllTimers()
+        waitingForOldExit = false
         attempt = 0
         if let h = handle {
             handle = nil
@@ -112,18 +115,25 @@ final class TunnelController: ObservableObject {
     /// 断开并重连；若旧进程尚在，等它真正退出（超时兜底 4 秒）再拉起新进程，
     /// 避免旧 ssh 未释放监听端口导致 "Address already in use" 误判为 error(.portInUse)。
     func reconnect() {
+        // 等待窗口内的重复 reconnect() 幂等忽略：此时 handle 已置 nil，
+        // 若不拦截会立即 disconnect+connect，绕过等待、重现端口未释放竞态。
+        if waitingForOldExit, state == .connecting, handle == nil {
+            return
+        }
         guard let old = handle else {
             disconnect()
             connect()
             return
         }
-        disconnect()  // SIGTERM 旧进程、注销登记、取消全部计时器
+        disconnect()  // SIGTERM 旧进程、注销登记、取消全部计时器（并清等待标志）
         attempt = 0
         state = .connecting
+        waitingForOldExit = true
         // 旧进程退出或超时兜底（先到者生效）后再拉起；
         // state/handle 守卫：期间用户手动断开或连接则放弃本次延迟拉起。
         let proceed: @MainActor () -> Void = { [weak self] in
             guard let self, self.state == .connecting, self.handle == nil else { return }
+            self.waitingForOldExit = false
             self.pendingRetry?.cancel()
             self.pendingRetry = nil
             self.startProcess()
