@@ -94,8 +94,10 @@ enum AuthMethod: Codable {
   -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
   -o ExitOnForwardFailure=yes -o ConnectTimeout=10 \
   -o StrictHostKeyChecking=accept-new \
-  [-o NumberOfPasswordPrompts=1]（密码认证时）
+  [-o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password,keyboard-interactive]（密码认证时）
 ```
+
+密码认证时显式限定 `PreferredAuthentications`，避免 ssh 先尝试密钥浪费认证次数。
 
 ### 认证注入（SSH_ASKPASS 机制）
 
@@ -117,15 +119,19 @@ enum AuthMethod: Codable {
 ### 状态机
 
 ```
-disconnected ──connect()──▶ connecting ──ssh存活稳定──▶ connected
-     ▲                          │失败                      │进程退出
-     │手动断开                   ▼                          ▼
-     └────────────────── reconnecting ◀────────────────────┘
-                          （指数退避）
+disconnected ──connect()──▶ connecting ──本地端口已监听──▶ connected
+     ▲                          │失败                        │进程退出
+     │手动断开                   ▼                            ▼
+     ├────────────────── reconnecting ◀──────────────────────┘
+     │                    （指数退避）
+     │                          │stderr匹配快速失败特征
+     │手动重连                   ▼
+     └──────────────────────  error（不再自动重连）
 ```
 
-- 退避序列：1s, 2s, 4s, … 上限 60s；连接稳定 30 秒后计数归零
-- 手动断开 → `disconnected`，不重连
+- **connected 判定**：ssh 进程存活且本地监听端口可探测到（spawn 后每 500ms 探测一次，20 秒内未监听且进程未退出则继续等待，进程退出即走重连/错误路径）；`ssh -N` 无就绪信号，以端口监听为准
+- 退避序列：1s, 2s, 4s, … 上限 60s；`connected` 后稳定 30 秒计数归零
+- 手动断开 → `disconnected`，不重连；`error` 态需用户手动重连恢复
 - `NetworkMonitor`：网络恢复时跳过退避立即重连；网络不可达时暂停重试
 
 ### 快速失败（停止重连）
@@ -134,16 +140,17 @@ disconnected ──connect()──▶ connecting ──ssh存活稳定──▶ 
 
 - stderr 匹配认证失败特征（`Permission denied`、`Too many authentication failures` 等）——避免反复失败触发服务端 fail2ban
 - 本地端口占用 / 转发建立失败（`ExitOnForwardFailure` 导致的退出且 stderr 匹配 `bind.*Address already in use` 等）
+- 远端主机密钥变更（`REMOTE HOST IDENTIFICATION HAS CHANGED`）——`accept-new` 下会每次立即失败，必须停止重试并提示用户处理
 
 ## 7. 连接生命周期管理（防死链）
 
 ### 进程登记
 
-拉起 ssh 后立即写 `running.json`（原子写）：`{tunnelID, pid, 进程启动时间, argv}`；进程退出或手动断开时移除记录。
+拉起 ssh 后立即写 `running.json`（原子写，与 tunnels.json 同目录 `~/Library/Application Support/SSH Tunnel/`）：`{tunnelID, pid, 进程启动时间, argv}`；进程退出或手动断开时移除记录。
 
 ### 正常退出
 
-应用退出（菜单"退出"/系统注销）：向所有子进程发 SIGTERM → 3 秒超时补 SIGKILL → 清空 running.json → 退出。
+应用退出（菜单"退出"/系统注销）：向所有受管进程发 SIGTERM（直接子进程与收养进程统一用 `kill(pid, SIGTERM)`）→ 3 秒超时补 SIGKILL → 清空 running.json → 退出。
 
 ### 崩溃恢复（启动时收养）
 
@@ -167,6 +174,8 @@ disconnected ──connect()──▶ connecting ──ssh存活稳定──▶ 
 - 左侧：隧道列表 + 增删按钮
 - 右侧：表单——名称、模式（分段控件）、主机、端口、用户名、认证方式、模式相关字段（SOCKS5：本地端口；转发：本地端口+远端地址+远端端口）、自动连接开关
 - 表单随模式与认证方式动态显隐；密码/passphrase 输入即存钥匙串
+- 删除隧道时同步删除其钥匙串条目并断开连接
+- 编辑已连接的隧道：保存时提示"重连以生效"，用户确认则断开重连，否则下次连接生效
 - 通用设置：开机自启开关（`SMAppService.mainApp`）
 
 ### 本地化
