@@ -1,92 +1,101 @@
-# SSH Tunnel（SSH隧道）
+# SSH Tunnel
 
-macOS 菜单栏应用：管理多条 SSH 隧道，基于系统 `/usr/bin/ssh` 子进程，无第三方依赖。
+English | [简体中文](README.zh-Hans.md)
 
-## 功能特性
+A macOS menu bar app for managing multiple SSH tunnels, built on top of the system `/usr/bin/ssh` — no third-party dependencies.
 
-- 两种隧道模式：
-  - **SOCKS5 动态代理**（等价于 `ssh -N -D <本地端口>`）
-  - **本地端口转发**（等价于 `ssh -N -L <本地端口>:<远端地址>:<远端端口>`）
-- 三种认证方式：默认密钥（`~/.ssh` / ssh config）、指定密钥文件（可带密码）、账号密码
-  （密码/密钥密码存系统钥匙串，经 `SSH_ASKPASS` 回调传给 ssh，不落盘）
-- 断线自动重连（1s→2s→4s→…→60s 指数退避，连接稳定 30 秒后计数归零）；
-  网络恢复时跳过退避立即重连
-- 快速失败识别：认证失败 / 本地端口占用 / 远端主机密钥变更 / ssh 拉起失败
-  → 红色错误态并停止自动重连，避免触发服务端封禁
-- 应用崩溃或被 `kill -9` 后重启：自动“收养”仍存活的 ssh 进程（校验 pid 启动时间与命令行）
-- 菜单栏图标聚合状态：全断 / 部分连接 / 全部连接 / 有错误
-- 开机自启（`SMAppService`）；中英双语界面（跟随系统语言）
+## Features
 
-## 构建
+- Two tunnel modes:
+  - **SOCKS5 dynamic proxy** (equivalent to `ssh -N -D <local-port>`)
+  - **Local port forwarding** (equivalent to `ssh -N -L <local-port>:<remote-host>:<remote-port>`)
+- Three authentication methods: default key (`~/.ssh` / ssh config), specific key file (optionally passphrase-protected), and password
+  (passwords/passphrases are stored in the system Keychain and handed to ssh via the `SSH_ASKPASS` callback — never written to disk)
+- Automatic reconnection on connection loss (exponential backoff 1s→2s→4s→…→60s, counter resets after 30s of stable connection);
+  reconnects immediately when the network comes back, skipping the backoff delay
+- Fast-fail detection: authentication failure / local port in use / remote host key changed / ssh launch failure
+  → red error state and no more auto-reconnect, avoiding server-side bans (e.g. fail2ban)
+- Crash recovery: after the app crashes or is `kill -9`-ed, relaunching re-adopts still-alive ssh processes
+  (verified by pid start time and command line)
+- Menu bar icon reflects aggregate state: all disconnected / partially connected / all connected / error
+- Launch at login (`SMAppService`); bilingual UI in English and Simplified Chinese (follows system language)
 
-要求 macOS 13+、Xcode 命令行工具（Swift 5.9+）。
+## Build
+
+Requires macOS 13+ and Xcode Command Line Tools (Swift 5.9+).
 
 ```sh
 make build   # swift build
 make test    # swift test
-make app     # 打包 dist/SSH Tunnel.app（bash scripts/make_app.sh，ad-hoc 签名）
+make app     # package dist/SSH Tunnel.app (bash scripts/make_app.sh, ad-hoc signed)
 ```
 
-## 安装
+## Install
 
 ```sh
 make app
-open dist   # 将 "SSH Tunnel.app" 拖入 /Applications
+open dist   # drag "SSH Tunnel.app" into /Applications
 ```
 
-首次启动后菜单栏出现锁形图标；应用不占用 Dock（LSUIElement）。
+After first launch a lock icon appears in the menu bar; the app does not occupy the Dock (LSUIElement).
 
-## 使用说明
+## Usage
 
-### 添加隧道
+### Add a tunnel
 
-菜单栏图标 → 设置… → 隧道 Tab → 左下 “+”，填写表单后保存。
+Menu bar icon → Settings… → Tunnels tab → “+” at the bottom left, fill in the form and save.
 
-### 两种模式示例
+### Mode examples
 
-| 模式 | 表单填写 | 等价命令行 |
+| Mode | Form fields | Equivalent command |
 |---|---|---|
-| SOCKS5 代理 | 主机 `example.com`、本地端口 `1080` | `ssh -N -D 1080 user@example.com` |
-| 端口转发 | 本地端口 `8080`、远端目标 `10.0.0.5:80` | `ssh -N -L 8080:10.0.0.5:80 user@example.com` |
+| SOCKS5 proxy | host `example.com`, local port `1080` | `ssh -N -D 1080 user@example.com` |
+| Port forward | local port `8080`, remote target `10.0.0.5:80` | `ssh -N -L 8080:10.0.0.5:80 user@example.com` |
 
-连上后即可 `curl --socks5 127.0.0.1:1080 https://…`（SOCKS5）或访问 `127.0.0.1:8080`（转发）。
+Once connected, use `curl --socks5 127.0.0.1:1080 https://…` (SOCKS5) or access `127.0.0.1:8080` (forwarding).
 
-### 认证三方式
+### Authentication methods
 
-- **默认密钥**：不传 `-i`，走 `~/.ssh` 默认密钥与 ssh config；
-- **指定密钥文件**：浏览选择私钥（默认打开 `~/.ssh`）；勾选“密钥有密码”后输入的
-  密码存入钥匙串，连接时经 askpass 自动应答；
-- **密码**：登录密码存入钥匙串（表单中密码框留空表示保持已存密码不变，绝不回显）。
+- **Default key**: no `-i` passed; uses the default keys in `~/.ssh` and your ssh config;
+- **Key file**: browse for a private key (opens `~/.ssh` by default); with “key has passphrase” checked, the
+  passphrase is stored in the Keychain and supplied automatically via askpass at connect time;
+- **Password**: the login password is stored in the Keychain (leaving the password field empty keeps the
+  stored password unchanged; it is never echoed back).
 
-### 开机自启
+### Launch at login
 
-设置… → 通用 → 开机自启。需将打包后的 .app 安装到 /Applications 后启用；
-`swift run` 直跑可执行文件时该开关会报错（预期行为）。
+Settings… → General → Launch at login. Install the packaged .app into /Applications before enabling;
+toggling it when running via `swift run` reports an error (expected behavior).
 
-## 注意事项
+## Notes
 
-- 首次连接新主机采用 `StrictHostKeyChecking=accept-new`：自动记录首见主机密钥；
-  此后密钥变更会进入错误态并停止重连，需人工确认后清理 `known_hosts`；
-- 错误态（认证失败/端口占用/密钥变更/拉起失败）不会自动重连，修正配置后在菜单点击该隧道手动重连；
-- 编辑“正在运行”的隧道保存时会询问「重连以生效？」，稍后则下次连接生效；
-- 应用异常退出（崩溃/`kill -9`）后重启会收养仍存活的 ssh 进程，不会重复拉起或漏管；
-- 正常退出（菜单“退出”或系统注销 SIGTERM）会终止全部受管 ssh 进程，不留孤儿。
+- First connections use `StrictHostKeyChecking=accept-new`: the host key is recorded on first sight;
+  a later host key change puts the tunnel into the error state and stops reconnecting — clean up
+  `known_hosts` manually after verifying the change;
+- Error states (auth failure / port in use / host key changed / launch failure) do not auto-reconnect;
+  fix the configuration and click the tunnel in the menu to reconnect manually;
+- Saving edits to a running tunnel asks “Reconnect to apply?”; otherwise changes take effect on next connect;
+- After an abnormal exit (crash / `kill -9`), relaunching adopts still-alive ssh processes — no duplicate
+  launches, no orphans left unmanaged;
+- A normal quit (menu “Quit” or logout SIGTERM) terminates all managed ssh processes, leaving no strays.
 
-## 手工验证清单
+## Manual verification checklist
 
-自动化测试之外，发布前建议用真实 SSH 主机走一遍：
+Beyond the automated tests, walk through these against a real SSH host before a release:
 
-1. **SOCKS5 连通**：添加 SOCKS5 隧道（本地端口如 1080）→ 连接变绿 →
-   `curl --socks5 127.0.0.1:1080 https://example.com` 返回正常；
-2. **端口转发连通**：添加转发隧道（如 `8080 → 远端 80`）→
-   `curl 127.0.0.1:8080` 返回远端服务响应；
-3. **崩溃收养**：隧道连接中 `kill -9 $(pgrep -x "SSH Tunnel")` 杀掉应用（ssh 进程仍在）→
-   重启应用 → 隧道直接显示已连接（收养），`pgrep -f "ssh -N"` 的 pid 未变；
-4. **退出无残留**：菜单“退出”后 `pgrep -f "ssh -N"` 无输出；
-5. **开机自启**：`make app` 产物放入 /Applications 启动，设置中开启开机自启 →
-   注销重登后应用自动出现在菜单栏（`swift run` 下开启会提示错误属预期）；
-6. **错误态**：故意填错密码/占用的本地端口 → 图标变警示、菜单显示红点与原因，
-   且不再自动重连。
+1. **SOCKS5 connectivity**: add a SOCKS5 tunnel (e.g. local port 1080) → turns green →
+   `curl --socks5 127.0.0.1:1080 https://example.com` succeeds;
+2. **Port forward connectivity**: add a forwarding tunnel (e.g. `8080 → remote 80`) →
+   `curl 127.0.0.1:8080` returns the remote service response;
+3. **Crash adoption**: while connected, `kill -9 $(pgrep -x "SSH Tunnel")` (the ssh process survives) →
+   relaunch the app → the tunnel shows connected immediately (adopted), and the pid from
+   `pgrep -f "ssh -N"` is unchanged;
+4. **Clean quit**: after “Quit” from the menu, `pgrep -f "ssh -N"` prints nothing;
+5. **Launch at login**: install the `make app` output into /Applications, enable launch at login in
+   Settings → log out and back in → the app reappears in the menu bar (enabling it under `swift run`
+   errors as expected);
+6. **Error states**: deliberately use a wrong password / an occupied local port → the icon turns into a
+   warning, the menu shows a red dot with the reason, and no auto-reconnect happens.
 
-集成测试说明：仓库单元/集成测试（`make test`）使用假 ssh 脚本与 mock
-进程句柄覆盖状态机、收养、askpass 等逻辑，无需真实 SSH 主机即可全绿。
+Integration testing note: the repo's unit/integration tests (`make test`) cover the state machine,
+adoption, askpass, etc. with fake ssh scripts and mocked process handles — they pass without a real SSH host.

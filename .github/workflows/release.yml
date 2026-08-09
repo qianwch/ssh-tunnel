@@ -29,10 +29,10 @@ jobs:
             dist/*.sha256
           generate_release_notes: true
           body: |
-            ## 安装说明
+            ## Installation
 
-            1. 下载 `SSH-Tunnel-*.zip` 并解压，将 `SSH Tunnel.app` 拖入「应用程序」文件夹
-            2. 应用为 ad-hoc 签名（未经 Apple 公证），首次打开如被 Gatekeeper 拦截：
-               **右键点击应用 → 打开**，或执行
+            1. Download `SSH-Tunnel-*.zip`, unzip it, and drag `SSH Tunnel.app` into the Applications folder
+            2. The app is ad-hoc signed (not notarized by Apple). If Gatekeeper blocks the first launch:
+               **right-click the app → Open**, or run
                `xattr -dr com.apple.quarantine "/Applications/SSH Tunnel.app"`
-            3. 系统要求：macOS 13+
+            3. Requires macOS 13+

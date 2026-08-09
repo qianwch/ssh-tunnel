@@ -1,14 +1,14 @@
-# SSH Tunnel（SSH隧道）Implementation Plan
+# SSH Tunnel (SSH隧道) Implementation Plan
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 一个 macOS 纯菜单栏 SwiftUI 应用「SSH Tunnel / SSH隧道」，管理多条 SSH 隧道（SOCKS5 动态代理 `-D` 与本地端口转发 `-L`），包装系统 `/usr/bin/ssh` 子进程，支持断流自动重连、崩溃后进程收养、钥匙串认证注入、开机自启。
+**Goal:** A macOS menu-bar-only SwiftUI application "SSH Tunnel / SSH隧道" that manages multiple SSH tunnels (SOCKS5 dynamic proxy `-D` and local port forwarding `-L`), wraps the system `/usr/bin/ssh` as subprocesses, and supports automatic reconnection on broken connections, process adoption after a crash, Keychain-based authentication injection, and launch at login.
 
-**Architecture:** 三层——SwiftUI UI 层（MenuBarExtra + 配置窗口）、管理层（TunnelManager 聚合 N 个 TunnelController 状态机）、基础层（ConfigStore/KeychainStore/ProcessRegistry/NetworkMonitor）。不实现 SSH 协议，仅管理 ssh 子进程；密码经 `SSH_ASKPASS_REQUIRE=force` 由本二进制自身回调注入。
+**Architecture:** Three layers — SwiftUI UI layer (MenuBarExtra + settings window), management layer (TunnelManager aggregating N TunnelController state machines), foundation layer (ConfigStore/KeychainStore/ProcessRegistry/NetworkMonitor). Does not implement the SSH protocol; only manages ssh subprocesses; passwords are injected via `SSH_ASKPASS_REQUIRE=force` with this binary calling back into itself.
 
-**Tech Stack:** Swift 5.9+（Swift 5 语言模式，避免严格并发迁移负担）、SwiftUI `MenuBarExtra`（macOS 13+）、SPM executable + 脚本组装 .app、XCTest、Security.framework（钥匙串）、Network.framework（NWPathMonitor）、Dispatch（进程退出监控 `DispatchSource.makeProcessSource`）。
+**Tech Stack:** Swift 5.9+ (Swift 5 language mode, avoiding the strict-concurrency migration burden), SwiftUI `MenuBarExtra` (macOS 13+), SPM executable + script-assembled .app, XCTest, Security.framework (Keychain), Network.framework (NWPathMonitor), Dispatch (process exit monitoring via `DispatchSource.makeProcessSource`).
 
-**Spec:** `docs/superpowers/specs/2026-08-09-ssh-tunnel-design.md`（实现遇到歧义以 spec 为准）
+**Spec:** `docs/superpowers/specs/2026-08-09-ssh-tunnel-design.md` (when implementation ambiguities arise, the spec is authoritative)
 
 ---
 
@@ -17,59 +17,59 @@
 ```
 Package.swift                          # SPM: executable SSHTunnel + SSHTunnelTests
 Sources/SSHTunnel/
-  main.swift                           # 入口：askpass 模式检测，否则启动 SwiftUI App
-  App/SSHTunnelApp.swift               # App 结构体：MenuBarExtra + Window(settings)
-  App/AppDelegate.swift                # NSApplicationDelegate：退出清理、SIGTERM
-  Core/TunnelConfig.swift              # 配置模型 + AuthMethod + Mode（Codable）
-  Core/TunnelState.swift               # 状态枚举 + 错误分类
-  Core/ConfigStore.swift               # tunnels.json 原子读写、坏文件 .bak 恢复
-  Core/KeychainStore.swift             # 钥匙串存/取/删（service=com.sshtunnel.app）
-  Core/SSHCommandBuilder.swift         # 配置 → argv + env
-  Core/Backoff.swift                   # 指数退避计算（纯函数，可测）
-  Core/StderrClassifier.swift          # stderr → 快速失败分类（纯函数，可测）
-  Core/ProcessProbe.swift              # pid → (启动时间, argv)（sysctl），协议 + 真实实现
-  Core/PortProbe.swift                 # 本地端口监听探测（bind 探测法）
-  Core/ProcessRegistry.swift           # running.json 登记与崩溃恢复核验
-  Core/ProcessLauncher.swift           # 进程拉起协议 + Foundation Process 实现
-  Core/TunnelController.swift          # 单隧道状态机（重连/退避/收养监控）
-  Core/NetworkMonitor.swift            # NWPathMonitor 包装
-  Core/TunnelManager.swift             # 聚合：启动收养、退出清理、增删改查
-  Core/Askpass.swift                   # askpass 回调模式处理
-  UI/MenuContent.swift                 # 菜单栏下拉内容
-  UI/SettingsView.swift                # 配置窗口：左列表右表单
-  UI/TunnelFormView.swift              # 隧道编辑表单
-  UI/GeneralSettingsView.swift         # 通用设置（开机自启）
+  main.swift                           # Entry point: askpass mode detection, otherwise launch the SwiftUI App
+  App/SSHTunnelApp.swift               # App struct: MenuBarExtra + Window(settings)
+  App/AppDelegate.swift                # NSApplicationDelegate: exit cleanup, SIGTERM
+  Core/TunnelConfig.swift              # Configuration model + AuthMethod + Mode (Codable)
+  Core/TunnelState.swift               # State enum + error classification
+  Core/ConfigStore.swift               # Atomic read/write of tunnels.json, bad-file .bak recovery
+  Core/KeychainStore.swift             # Keychain set/get/delete (service=com.sshtunnel.app)
+  Core/SSHCommandBuilder.swift         # Configuration → argv + env
+  Core/Backoff.swift                   # Exponential backoff computation (pure function, testable)
+  Core/StderrClassifier.swift          # stderr → fast-failure classification (pure function, testable)
+  Core/ProcessProbe.swift              # pid → (start time, argv) (sysctl), protocol + real implementation
+  Core/PortProbe.swift                 # Local port listening probe (bind probe method)
+  Core/ProcessRegistry.swift           # running.json registration and crash-recovery verification
+  Core/ProcessLauncher.swift           # Process-launching protocol + Foundation Process implementation
+  Core/TunnelController.swift          # Per-tunnel state machine (reconnect/backoff/adoption monitoring)
+  Core/NetworkMonitor.swift            # NWPathMonitor wrapper
+  Core/TunnelManager.swift             # Aggregation: startup adoption, exit cleanup, CRUD
+  Core/Askpass.swift                   # askpass callback mode handling
+  UI/MenuContent.swift                 # Menu bar dropdown content
+  UI/SettingsView.swift                # Settings window: list on the left, form on the right
+  UI/TunnelFormView.swift              # Tunnel edit form
+  UI/GeneralSettingsView.swift         # General settings (launch at login)
   Resources/en.lproj/Localizable.strings
   Resources/zh-Hans.lproj/Localizable.strings
 Tests/SSHTunnelTests/
   SSHCommandBuilderTests.swift
   ConfigStoreTests.swift
-  KeychainStoreTests.swift             # 可在 CI 缺钥匙串时跳过
+  KeychainStoreTests.swift             # May be skipped in CI when no Keychain is available
   BackoffTests.swift
   StderrClassifierTests.swift
-  ProcessProbeTests.swift              # 用 /bin/sleep 真进程验证
+  ProcessProbeTests.swift              # Verified with a real /bin/sleep process
   ProcessRegistryTests.swift
   TunnelControllerTests.swift          # mock launcher/prober/clock
-scripts/make_app.sh                    # swift build -c release + 组装 SSH Tunnel.app
+scripts/make_app.sh                    # swift build -c release + assemble SSH Tunnel.app
 Makefile                               # make build / test / app
 README.md
 ```
 
-**关键路径约定（全项目统一，集中定义在一处 `AppPaths`，放 ConfigStore.swift 顶部）：**
+**Key path conventions (uniform across the project, defined centrally in one place, `AppPaths`, at the top of ConfigStore.swift):**
 
-- 数据目录：`~/Library/Application Support/SSH Tunnel/`（可经环境变量 `SSHTUNNEL_DATA_DIR` 覆盖，测试用）
-- `tunnels.json`、`running.json` 均在该目录
-- 钥匙串：service=`com.sshtunnel.app`，account=`<tunnelID uuidString>`
+- Data directory: `~/Library/Application Support/SSH Tunnel/` (overridable via the environment variable `SSHTUNNEL_DATA_DIR`, for tests)
+- `tunnels.json` and `running.json` both live in this directory
+- Keychain: service=`com.sshtunnel.app`, account=`<tunnelID uuidString>`
 
 ---
 
-## Chunk 1: 核心逻辑层（Task 1-5，纯逻辑，全部可单测）
+## Chunk 1: Core logic layer (Tasks 1-5, pure logic, fully unit-testable)
 
-### Task 1: 项目脚手架
+### Task 1: Project scaffolding
 
 **Files:** Create: `Package.swift`, `Sources/SSHTunnel/main.swift`, `Makefile`, `.gitignore`, `README.md`
 
-- [ ] **Step 1: 写 Package.swift**
+- [ ] **Step 1: Write Package.swift**
 
 ```swift
 // swift-tools-version:5.9
@@ -94,15 +94,15 @@ let package = Package(
 )
 ```
 
-- [ ] **Step 2: 写最小 main.swift**（先只打印占位，后续任务替换）：
+- [ ] **Step 2: Write a minimal main.swift** (just print a placeholder for now; replaced in later tasks):
 
 ```swift
 import Foundation
-// askpass 模式检测在 Task 3 接入；App 启动在 Task 8 接入
+// askpass mode detection is wired up in Task 3; App launch is wired up in Task 8
 print("SSH Tunnel placeholder")
 ```
 
-- [ ] **Step 3: 写 `.gitignore`**（`.build/`, `dist/`, `*.app`, `.DS_Store`）、`Makefile`：
+- [ ] **Step 3: Write `.gitignore`** (`.build/`, `dist/`, `*.app`, `.DS_Store`) and `Makefile`:
 
 ```makefile
 build:
@@ -113,14 +113,14 @@ app:
 	bash scripts/make_app.sh
 ```
 
-- [ ] **Step 4: 建 Resources 目录**：`Sources/SSHTunnel/Resources/en.lproj/Localizable.strings` 与 `zh-Hans.lproj/Localizable.strings`（先放一条 `"app.name" = "SSH Tunnel";` / `"app.name" = "SSH隧道";`）
-- [ ] **Step 5: `swift build` 通过；`git add -A && git commit -m "chore: SPM 脚手架"`**
+- [ ] **Step 4: Create the Resources directory**: `Sources/SSHTunnel/Resources/en.lproj/Localizable.strings` and `zh-Hans.lproj/Localizable.strings` (start with a single entry `"app.name" = "SSH Tunnel";` / `"app.name" = "SSH隧道";`)
+- [ ] **Step 5: `swift build` passes; `git add -A && git commit -m "chore: SPM 脚手架"`**
 
-### Task 2: 配置模型与存储（TunnelConfig / ConfigStore）
+### Task 2: Configuration model and storage (TunnelConfig / ConfigStore)
 
 **Files:** Create: `Sources/SSHTunnel/Core/TunnelConfig.swift`, `Sources/SSHTunnel/Core/ConfigStore.swift`, `Tests/SSHTunnelTests/ConfigStoreTests.swift`
 
-- [ ] **Step 1: 写 TunnelConfig.swift**（完整代码）：
+- [ ] **Step 1: Write TunnelConfig.swift** (complete code):
 
 ```swift
 import Foundation
@@ -142,46 +142,46 @@ struct TunnelConfig: Codable, Identifiable, Equatable {
     var mode: TunnelMode = .socks5
     var sshHost: String = ""
     var sshPort: Int = 22
-    var username: String = ""      // 空 = 交给 ssh 默认/config
+    var username: String = ""      // Empty = defer to ssh defaults/config
     var auth: AuthMethod = .defaultKey
     var localPort: Int = 1080
-    var remoteHost: String = ""    // 仅 localForward
-    var remotePort: Int = 0        // 仅 localForward
+    var remoteHost: String = ""    // localForward only
+    var remotePort: Int = 0        // localForward only
     var autoConnect: Bool = false
 }
 ```
 
-- [ ] **Step 2: 写失败测试 ConfigStoreTests**：临时目录（`SSHTUNNEL_DATA_DIR`）下：a) 保存 2 条配置→重新加载相等；b) 写入损坏 JSON→load 返回空数组、坏文件被改名为 `tunnels.json.bak`；c) 文件不存在→返回空数组
-- [ ] **Step 3: 跑测试确认失败（类型不存在）**：`swift test 2>&1 | tail -5`
-- [ ] **Step 4: 实现 ConfigStore**：`AppPaths.dataDir`（读 `SSHTUNNEL_DATA_DIR` 否则默认路径，`createDirectory withIntermediateDirectories`）；`load() -> [TunnelConfig]`、`save([TunnelConfig])`（`Data.write(.atomic)`）；load 解码失败时 `FileManager.moveItem` 为 .bak 并返回 `[]`
-- [ ] **Step 5: `swift test` 全绿；commit `feat: 配置模型与 JSON 存储`**
+- [ ] **Step 2: Write failing tests ConfigStoreTests**: under a temporary directory (`SSHTUNNEL_DATA_DIR`): a) save 2 configurations → reload equals; b) write corrupted JSON → load returns an empty array and the bad file is renamed to `tunnels.json.bak`; c) file does not exist → returns an empty array
+- [ ] **Step 3: Run tests to confirm failure (types do not exist)**: `swift test 2>&1 | tail -5`
+- [ ] **Step 4: Implement ConfigStore**: `AppPaths.dataDir` (read `SSHTUNNEL_DATA_DIR`, otherwise the default path, `createDirectory withIntermediateDirectories`); `load() -> [TunnelConfig]`, `save([TunnelConfig])` (`Data.write(.atomic)`); on decode failure in load, `FileManager.moveItem` to .bak and return `[]`
+- [ ] **Step 5: `swift test` all green; commit `feat: 配置模型与 JSON 存储`**
 
-### Task 3: 钥匙串与 askpass（KeychainStore / Askpass）
+### Task 3: Keychain and askpass (KeychainStore / Askpass)
 
 **Files:** Create: `Sources/SSHTunnel/Core/KeychainStore.swift`, `Sources/SSHTunnel/Core/Askpass.swift`, `Tests/SSHTunnelTests/KeychainStoreTests.swift`; Modify: `Sources/SSHTunnel/main.swift`
 
-- [ ] **Step 1: 写失败测试 KeychainStoreTests**：set→get 相等；set 两次→get 为新值；delete→get nil。用固定测试 UUID，`tearDown` 里 delete。整个用例包裹 `try XCTSkipIf(ProcessInfo.processInfo.environment["CI"] != nil)` 以防无钥匙串环境
-- [ ] **Step 2: 实现 KeychainStore**（`SecItemCopyMatching`/`SecItemAdd`/`SecItemUpdate`/`SecItemDelete`，`kSecClassGenericPassword`，service=`com.sshtunnel.app`，account=UUID 字符串；错误码非 `errSecSuccess`/`errSecItemNotFound` 时 throw）
-- [ ] **Step 3: `swift test` 全绿**
-- [ ] **Step 4: 实现 Askpass.swift + main.swift 接线**（完整代码）：
+- [ ] **Step 1: Write failing tests KeychainStoreTests**: set→get equals; set twice→get returns the new value; delete→get nil. Use a fixed test UUID, delete in `tearDown`. Wrap the whole test case in `try XCTSkipIf(ProcessInfo.processInfo.environment["CI"] != nil)` to guard against Keychain-less environments
+- [ ] **Step 2: Implement KeychainStore** (`SecItemCopyMatching`/`SecItemAdd`/`SecItemUpdate`/`SecItemDelete`, `kSecClassGenericPassword`, service=`com.sshtunnel.app`, account=UUID string; throw when the error code is neither `errSecSuccess` nor `errSecItemNotFound`)
+- [ ] **Step 3: `swift test` all green**
+- [ ] **Step 4: Implement Askpass.swift + wire up main.swift** (complete code):
 
 ```swift
 // Askpass.swift
 import Foundation
 
 enum Askpass {
-    /// ssh 以 SSH_ASKPASS 回调本二进制时的处理。返回 true 表示已处理（调用方应 exit）。
+    /// Handling when ssh calls back into this binary via SSH_ASKPASS. Returns true if handled (caller should exit).
     static func runIfNeeded() -> Bool {
         guard let idStr = ProcessInfo.processInfo.environment["SSHTUNNEL_ASKPASS_ID"],
               let id = UUID(uuidString: idStr) else { return false }
         let prompt = CommandLine.arguments.dropFirst().first ?? ""
-        // accept-new 下不应出现 yes/no 确认，防御性处理
+        // Under accept-new a yes/no confirmation should not appear; handle defensively
         if prompt.localizedCaseInsensitiveContains("yes/no") { print("yes"); return true }
         if let secret = try? KeychainStore().get(id: id), let s = secret {
             print(s)
             return true
         }
-        return true // 拿不到密码也要退出，让 ssh 认证失败而不是挂起
+        return true // Exit even if the password cannot be obtained, letting ssh fail authentication rather than hang
     }
 }
 ```
@@ -190,16 +190,16 @@ enum Askpass {
 // main.swift
 import Foundation
 if Askpass.runIfNeeded() { exit(0) }
-SSHTunnelApp.main()   // Task 8 前先注释此行，保留 print 占位
+SSHTunnelApp.main()   // Keep this line commented out with the print placeholder until Task 8
 ```
 
 - [ ] **Step 5: commit `feat: 钥匙串存储与 askpass 回调`**
 
-### Task 4: 命令构造、退避、stderr 分类（三个纯函数单元）
+### Task 4: Command construction, backoff, stderr classification (three pure-function units)
 
-**Files:** Create: `Sources/SSHTunnel/Core/SSHCommandBuilder.swift`, `Core/Backoff.swift`, `Core/StderrClassifier.swift` + 对应三个测试文件
+**Files:** Create: `Sources/SSHTunnel/Core/SSHCommandBuilder.swift`, `Core/Backoff.swift`, `Core/StderrClassifier.swift` + the three corresponding test files
 
-- [ ] **Step 1: 写失败测试 SSHCommandBuilderTests**，断言完整 argv。socks5+默认密钥+无用户名：
+- [ ] **Step 1: Write failing tests SSHCommandBuilderTests**, asserting the complete argv. socks5 + default key + no username:
 
 ```
 ["/usr/bin/ssh", "-N", "-D", "10081", "-p", "22",
@@ -208,28 +208,28 @@ SSHTunnelApp.main()   // Task 8 前先注释此行，保留 print 占位
  "-o", "StrictHostKeyChecking=accept-new", "host1"]
 ```
 
-localForward+keyFile(passphrase)：含 `"-L", "8888:10.0.0.5:8888", "-i", "/path/key"`，target 为 `"user@host2"`，env 含 `SSH_ASKPASS`（= `CommandLine.arguments[0]` 解析出的绝对路径）、`SSH_ASKPASS_REQUIRE=force`、`SSHTUNNEL_ASKPASS_ID=<uuid>`、`DISPLAY=:0`（兼容旧逻辑无害）。password：额外 `"-o", "NumberOfPasswordPrompts=1", "-o", "PreferredAuthentications=password,keyboard-interactive"`，env 同上。defaultKey 或 keyFile(hasPassphrase:false)：env 不含 askpass 变量
-- [ ] **Step 2: 实现 `SSHCommandBuilder.build(config:) -> (argv: [String], env: [String: String])`**：env 基于 `ProcessInfo.processInfo.environment` 增量合并（保留 SSH_AUTH_SOCK 等）
-- [ ] **Step 3: 写失败测试 BackoffTests + StderrClassifierTests**：退避 `delay(attempt:)`: attempt 0→1s, 1→2s, 2→4s, …, ≥6→60s 封顶。分类器输入 stderr 尾部文本返回 `enum FailureKind { case authFailed, portInUse, hostKeyChanged, transient }`，特征：`Permission denied`/`Too many authentication failures`→authFailed；`Address already in use`→portInUse；`REMOTE HOST IDENTIFICATION HAS CHANGED`→hostKeyChanged；其余→transient
-- [ ] **Step 4: 实现两个纯函数，`swift test` 全绿；commit `feat: 命令构造/退避/stderr分类`**
+localForward + keyFile(passphrase): contains `"-L", "8888:10.0.0.5:8888", "-i", "/path/key"`, target is `"user@host2"`, env contains `SSH_ASKPASS` (= the absolute path resolved from `CommandLine.arguments[0]`), `SSH_ASKPASS_REQUIRE=force`, `SSHTUNNEL_ASKPASS_ID=<uuid>`, `DISPLAY=:0` (harmless compatibility with legacy logic). password: additionally `"-o", "NumberOfPasswordPrompts=1", "-o", "PreferredAuthentications=password,keyboard-interactive"`, env as above. defaultKey or keyFile(hasPassphrase:false): env contains no askpass variables
+- [ ] **Step 2: Implement `SSHCommandBuilder.build(config:) -> (argv: [String], env: [String: String])`**: env is incrementally merged on top of `ProcessInfo.processInfo.environment` (preserving SSH_AUTH_SOCK etc.)
+- [ ] **Step 3: Write failing tests BackoffTests + StderrClassifierTests**: backoff `delay(attempt:)`: attempt 0→1s, 1→2s, 2→4s, …, ≥6→capped at 60s. The classifier takes the tail of the stderr text and returns `enum FailureKind { case authFailed, portInUse, hostKeyChanged, transient }`, signatures: `Permission denied`/`Too many authentication failures`→authFailed; `Address already in use`→portInUse; `REMOTE HOST IDENTIFICATION HAS CHANGED`→hostKeyChanged; everything else→transient
+- [ ] **Step 4: Implement the two pure functions, `swift test` all green; commit `feat: 命令构造/退避/stderr分类`**
 
-### Task 5: 进程层（ProcessProbe / PortProbe / ProcessRegistry / ProcessLauncher）
+### Task 5: Process layer (ProcessProbe / PortProbe / ProcessRegistry / ProcessLauncher)
 
 **Files:** Create: `Core/ProcessProbe.swift`, `Core/PortProbe.swift`, `Core/ProcessRegistry.swift`, `Core/ProcessLauncher.swift` + `ProcessProbeTests.swift`, `ProcessRegistryTests.swift`
 
-- [ ] **Step 1: 定义协议与真实现 ProcessProbe**：
+- [ ] **Step 1: Define the protocol and real implementation ProcessProbe**:
 
 ```swift
 protocol ProcessProbing {
-    /// 返回 nil 表示进程不存在
+    /// Returns nil if the process does not exist
     func info(pid: pid_t) -> (startTime: Date, argv: [String])?
 }
 ```
 
-真实现：`sysctl(CTL_KERN, KERN_PROC, KERN_PROC_PID, pid)` 取 `kinfo_proc.kp_proc.p_starttime`；argv 用 `sysctl(CTL_KERN, KERN_PROCARGS2, pid)` 解析（int32 argc + exec_path + NUL 填充 + argv 各项 NUL 分隔——注意 exec_path 后可能有多个 NUL）。测试：spawn `/bin/sleep 30`，probe 返回 argv `["/bin/sleep","30"]`（或 argv[0] 以 sleep 结尾）、startTime 距现在 < 5s；kill 后 probe 返回 nil
-- [ ] **Step 2: 实现 PortProbe（bind 探测法）**：`static func isListening(port: UInt16) -> Bool` —— socket/bind 到 `127.0.0.1:port`，bind 失败 errno==EADDRINUSE → true（有人在监听），成功 → close 后 false。测试：随机高位端口 false；自己 listen 后 true
-- [ ] **Step 3: 写失败测试 ProcessRegistryTests**（注入 mock ProcessProbing 与临时数据目录）：a) register→running.json 含记录；unregister→移除；b) `reconcile()`：记录 {pid 存活+startTime/argv 匹配}→返回 `.adoptable(record)`；pid 不存在→`.stale`；argv 不匹配→`.stale`；startTime 偏差 >2s→`.stale`；stale 记录被清除
-- [ ] **Step 4: 实现 ProcessRegistry**：
+Real implementation: `sysctl(CTL_KERN, KERN_PROC, KERN_PROC_PID, pid)` to get `kinfo_proc.kp_proc.p_starttime`; parse argv via `sysctl(CTL_KERN, KERN_PROCARGS2, pid)` (int32 argc + exec_path + NUL padding + argv items separated by NULs — note there may be multiple NULs after exec_path). Tests: spawn `/bin/sleep 30`, probe returns argv `["/bin/sleep","30"]` (or argv[0] ending in sleep) and a startTime less than 5s from now; after kill, probe returns nil
+- [ ] **Step 2: Implement PortProbe (bind probe method)**: `static func isListening(port: UInt16) -> Bool` — socket/bind to `127.0.0.1:port`; bind failure with errno==EADDRINUSE → true (someone is listening), success → close then false. Tests: a random high port is false; true after listening ourselves
+- [ ] **Step 3: Write failing tests ProcessRegistryTests** (injecting a mock ProcessProbing and a temporary data directory): a) register→running.json contains the record; unregister→removed; b) `reconcile()`: a record with {pid alive + startTime/argv matching}→returns `.adoptable(record)`; pid does not exist→`.stale`; argv mismatch→`.stale`; startTime deviation >2s→`.stale`; stale records are purged
+- [ ] **Step 4: Implement ProcessRegistry**:
 
 ```swift
 struct RunningRecord: Codable, Equatable {
@@ -239,40 +239,40 @@ struct RunningRecord: Codable, Equatable {
     let argv: [String]
 }
 final class ProcessRegistry {
-    init(probe: ProcessProbing, dataDir: URL)   // running.json 原子读写
+    init(probe: ProcessProbing, dataDir: URL)   // Atomic read/write of running.json
     func register(_ r: RunningRecord) throws
     func unregister(tunnelID: UUID) throws
-    func reconcile() -> [UUID: RunningRecord]   // 返回可收养记录；stale 的清掉
+    func reconcile() -> [UUID: RunningRecord]   // Returns adoptable records; stale ones are purged
     func allPIDs() -> [pid_t]
 }
 ```
 
-- [ ] **Step 5: 实现 ProcessLauncher 协议 + 真实现**：
+- [ ] **Step 5: Implement the ProcessLauncher protocol + real implementation**:
 
 ```swift
 protocol TunnelProcessHandle: AnyObject {
     var pid: pid_t { get }
-    var onExit: ((Int32) -> Void)? { get set }   // 参数：exit code（收养进程给 -1）
-    var stderrTail: String { get }               // 最近 4KB
+    var onExit: ((Int32) -> Void)? { get set }   // Parameter: exit code (-1 for adopted processes)
+    var stderrTail: String { get }               // Most recent 4KB
     func terminate()                             // SIGTERM
     func kill9()                                 // SIGKILL
 }
 protocol ProcessLaunching {
     func launch(argv: [String], env: [String: String]) throws -> TunnelProcessHandle
-    func adopt(pid: pid_t) -> TunnelProcessHandle   // DispatchSource.makeProcessSource(.exit) 监控
+    func adopt(pid: pid_t) -> TunnelProcessHandle   // Monitored via DispatchSource.makeProcessSource(.exit)
 }
 ```
 
-真实现：launch 用 Foundation `Process`（stderr Pipe → 环形缓冲 4KB，`terminationHandler` 派发到主队列调 onExit）；adopt 用 `DispatchSource.makeProcessSource(identifier:eventMask:.exit)`，terminate/kill9 用 `Darwin.kill(pid, SIGTERM/SIGKILL)`
-- [ ] **Step 6: `swift test` 全绿；commit `feat: 进程探测/端口探测/进程登记/进程拉起`**
+Real implementation: launch uses Foundation `Process` (stderr Pipe → 4KB ring buffer, `terminationHandler` dispatches to the main queue and calls onExit); adopt uses `DispatchSource.makeProcessSource(identifier:eventMask:.exit)`, terminate/kill9 use `Darwin.kill(pid, SIGTERM/SIGKILL)`
+- [ ] **Step 6: `swift test` all green; commit `feat: 进程探测/端口探测/进程登记/进程拉起`**
 
-## Chunk 2: 状态机、聚合与 UI（Task 6-9）
+## Chunk 2: State machine, aggregation, and UI (Tasks 6-9)
 
-### Task 6: TunnelController 状态机
+### Task 6: TunnelController state machine
 
 **Files:** Create: `Core/TunnelState.swift`, `Core/TunnelController.swift`, `Tests/SSHTunnelTests/TunnelControllerTests.swift`
 
-- [ ] **Step 1: 定义 TunnelState**：
+- [ ] **Step 1: Define TunnelState**:
 
 ```swift
 enum TunnelState: Equatable {
@@ -284,34 +284,34 @@ enum TunnelState: Equatable {
 }
 ```
 
-- [ ] **Step 2: 写失败测试 TunnelControllerTests**（注入 mock：ProcessLaunching、端口探测闭包 `(UInt16)->Bool`、调度器抽象——用 `DispatchQueue` + 可注入 `scheduler: (TimeInterval, @escaping ()->Void)->Cancellable` 形式，测试里立即执行并记录延迟）。用例：
-  - connect() → 状态 connecting；端口探测 true 后 → connected；registry.register 被调用
-  - connected 后 handle.onExit(-1) → reconnecting(attempt:1)，调度延迟 1s；再次失败 → 2s、4s
-  - connected 稳定 30s（触发稳定回调）后断开 → attempt 从 1 重新开始
-  - stderr 含 `Permission denied` 且进程退出 → error(.authFailed)，不再调度重连
-  - disconnect() 手动 → 调 terminate、状态 disconnected、进程退出回调不触发重连、registry.unregister 被调用
-  - adopt(record:) → 状态直接 connected，onExit 后正常走重连
-  - networkBecameAvailable() 在 reconnecting 时 → 取消待定延迟立即重连；networkLost() → 取消待定重试
-- [ ] **Step 3: 实现 TunnelController**（`@MainActor final class TunnelController: ObservableObject`，`@Published var state`；持有 config、launcher、registry、portProbe、scheduler；内部方法 `spawn()` 组合 SSHCommandBuilder；端口探测轮询 500ms、20s 窗口；30s 稳定计时器归零 attempt；所有回调切主线程）。**注意**：onExit 到达时先看是否手动断开意图（`userInitiatedStop` 标志），再用 StderrClassifier 分类决定 error 还是 reconnecting
-- [ ] **Step 4: `swift test` 全绿；commit `feat: 隧道状态机与自动重连`**
+- [ ] **Step 2: Write failing tests TunnelControllerTests** (injecting mocks: ProcessLaunching, a port-probe closure `(UInt16)->Bool`, and a scheduler abstraction — in the form of `DispatchQueue` + an injectable `scheduler: (TimeInterval, @escaping ()->Void)->Cancellable`, which in tests executes immediately and records the delay). Test cases:
+  - connect() → state connecting; after port probe returns true → connected; registry.register is called
+  - After connected, handle.onExit(-1) → reconnecting(attempt:1), scheduled delay 1s; on subsequent failures → 2s, 4s
+  - Disconnect after 30s of stability in connected (stability callback fired) → attempt restarts from 1
+  - stderr contains `Permission denied` and the process exits → error(.authFailed), no further reconnection is scheduled
+  - Manual disconnect() → terminate is called, state disconnected, the process-exit callback does not trigger reconnection, registry.unregister is called
+  - adopt(record:) → state goes directly to connected; after onExit, reconnection proceeds normally
+  - networkBecameAvailable() while reconnecting → cancel the pending delay and reconnect immediately; networkLost() → cancel the pending retry
+- [ ] **Step 3: Implement TunnelController** (`@MainActor final class TunnelController: ObservableObject`, `@Published var state`; holds config, launcher, registry, portProbe, scheduler; internal method `spawn()` composes SSHCommandBuilder; port probe polls every 500ms with a 20s window; a 30s stability timer resets attempt; all callbacks hop to the main thread). **Note**: when onExit arrives, first check for a manual-disconnect intent (the `userInitiatedStop` flag), then use StderrClassifier to classify and decide between error and reconnecting
+- [ ] **Step 4: `swift test` all green; commit `feat: 隧道状态机与自动重连`**
 
-### Task 7: NetworkMonitor 与 TunnelManager
+### Task 7: NetworkMonitor and TunnelManager
 
 **Files:** Create: `Core/NetworkMonitor.swift`, `Core/TunnelManager.swift`
 
-- [ ] **Step 1: NetworkMonitor**：包 `NWPathMonitor`，`var onChange: ((Bool) -> Void)?`（satisfied 与否），主队列回调，可 start/stop。不写单测（薄包装，集成验证）
-- [ ] **Step 2: TunnelManager**（`@MainActor final class`，`@Published var controllers: [TunnelController]`）：
-  - `init`：装配真实依赖；`bootstrap()`：load 配置 → `registry.reconcile()` → 匹配 tunnelID 的收养（`controller.adopt(record:)`）→ 其余按 `autoConnect` 连接
-  - CRUD：add/update/delete（delete：先 disconnect、删钥匙串条目、存盘）；update 时若该隧道已连接，由 UI 决定是否立即重连
-  - `shutdownAll()`：对所有活动进程 SIGTERM → 最多等 3s（轮询 registry.allPIDs 存活）→ SIGKILL 残余 → 清空 running.json。**同步阻塞实现**（在 applicationShouldTerminate 里调用）
-  - NetworkMonitor 接线：satisfied→广播 `networkBecameAvailable()`；否则 `networkLost()`
-- [ ] **Step 3: `swift build` 通过；commit `feat: 聚合管理器与网络感知`**
+- [ ] **Step 1: NetworkMonitor**: wraps `NWPathMonitor`, `var onChange: ((Bool) -> Void)?` (satisfied or not), main-queue callbacks, start/stop supported. No unit tests (thin wrapper, verified via integration)
+- [ ] **Step 2: TunnelManager** (`@MainActor final class`, `@Published var controllers: [TunnelController]`):
+  - `init`: assemble real dependencies; `bootstrap()`: load configuration → `registry.reconcile()` → adopt records matching a tunnelID (`controller.adopt(record:)`) → connect the rest based on `autoConnect`
+  - CRUD: add/update/delete (delete: disconnect first, delete the Keychain entry, persist); on update, if the tunnel is currently connected, the UI decides whether to reconnect immediately
+  - `shutdownAll()`: SIGTERM all active processes → wait up to 3s (polling registry.allPIDs for liveness) → SIGKILL the remainder → clear running.json. **Synchronous blocking implementation** (called from applicationShouldTerminate)
+  - NetworkMonitor wiring: satisfied→broadcast `networkBecameAvailable()`; otherwise `networkLost()`
+- [ ] **Step 3: `swift build` passes; commit `feat: 聚合管理器与网络感知`**
 
-### Task 8: SwiftUI 应用与菜单栏 UI
+### Task 8: SwiftUI application and menu bar UI
 
-**Files:** Create: `App/SSHTunnelApp.swift`, `App/AppDelegate.swift`, `UI/MenuContent.swift`; Modify: `main.swift`（启用 `SSHTunnelApp.main()`）
+**Files:** Create: `App/SSHTunnelApp.swift`, `App/AppDelegate.swift`, `UI/MenuContent.swift`; Modify: `main.swift` (enable `SSHTunnelApp.main()`)
 
-- [ ] **Step 1: SSHTunnelApp**：
+- [ ] **Step 1: SSHTunnelApp**:
 
 ```swift
 struct SSHTunnelApp: App {
@@ -321,7 +321,7 @@ struct SSHTunnelApp: App {
         MenuBarExtra {
             MenuContent().environmentObject(manager)
         } label: {
-            Image(systemName: manager.aggregateIcon)  // 全断 lock.slash / 部分 lock / 全连 lock.fill / 错误 exclamationmark.shield
+            Image(systemName: manager.aggregateIcon)  // All disconnected lock.slash / partial lock / all connected lock.fill / error exclamationmark.shield
         }
         Window(String(localized: "settings.title", bundle: .module), id: "settings") {
             SettingsView().environmentObject(manager)
@@ -330,19 +330,19 @@ struct SSHTunnelApp: App {
 }
 ```
 
-- [ ] **Step 2: AppDelegate**：`applicationDidFinishLaunching` 调 `manager.bootstrap()` 并 `NSApp.setActivationPolicy(.accessory)` 兜底；`applicationShouldTerminate` 调 `manager.shutdownAll()` 后 `.terminateNow`；注册 SIGTERM `DispatchSourceSignal` 走同一清理
-- [ ] **Step 3: MenuContent**：ForEach controllers——状态圆点（●，`foregroundStyle` 灰/黄/绿/红）+ 名称 + Toggle（绑定 connect/disconnect）；error 态附一行小字原因；分隔线后：全部断开、设置…（`openWindow(id:"settings")` + `NSApp.activate(ignoringOtherApps:true)`）、退出（`NSApp.terminate`）
-- [ ] **Step 4: `swift build` 通过；手动冒烟（`swift run` 出现菜单栏图标）；commit `feat: 菜单栏应用骨架`**
+- [ ] **Step 2: AppDelegate**: `applicationDidFinishLaunching` calls `manager.bootstrap()` and, as a fallback, `NSApp.setActivationPolicy(.accessory)`; `applicationShouldTerminate` calls `manager.shutdownAll()` then returns `.terminateNow`; register a SIGTERM `DispatchSourceSignal` that runs the same cleanup
+- [ ] **Step 3: MenuContent**: ForEach controllers — status dot (●, `foregroundStyle` gray/yellow/green/red) + name + Toggle (bound to connect/disconnect); the error state adds a small line with the reason; after a divider: Disconnect All, Settings… (`openWindow(id:"settings")` + `NSApp.activate(ignoringOtherApps:true)`), Quit (`NSApp.terminate`)
+- [ ] **Step 4: `swift build` passes; manual smoke test (`swift run` shows the menu bar icon); commit `feat: 菜单栏应用骨架`**
 
-### Task 9: 配置窗口、开机自启、本地化、.app 组装
+### Task 9: Settings window, launch at login, localization, .app assembly
 
-**Files:** Create: `UI/SettingsView.swift`, `UI/TunnelFormView.swift`, `UI/GeneralSettingsView.swift`, `scripts/make_app.sh`; Modify: Resources 两个 `Localizable.strings`, `README.md`
+**Files:** Create: `UI/SettingsView.swift`, `UI/TunnelFormView.swift`, `UI/GeneralSettingsView.swift`, `scripts/make_app.sh`; Modify: the two `Localizable.strings` under Resources, `README.md`
 
-- [ ] **Step 1: SettingsView**：`NavigationSplitView`——左侧 List(选中绑定) + 底部 +/- 按钮；右侧 TabView：隧道表单 / 通用设置
-- [ ] **Step 2: TunnelFormView**：Form 分组——名称；模式 Picker(segmented)；主机/端口/用户名；认证 Picker（默认密钥/指定密钥/密码）→ 动态显隐：keyFile 显示路径输入+浏览按钮（NSOpenPanel）+"密钥有密码"Toggle+passphrase SecureField；password 显示 SecureField；SOCKS5 显示本地端口；localForward 显示本地端口+远端地址+远端端口；自动连接 Toggle。保存按钮：passphrase/密码写 KeychainStore；若该隧道当前已连接弹确认「重连以生效？」（确认→disconnect+connect）
-- [ ] **Step 3: GeneralSettingsView**：开机自启 Toggle → `SMAppService.mainApp.register()/unregister()`（读取 `SMAppService.mainApp.status` 初始化；SPM 下 `swift run` 会失败属预期，做错误提示不崩溃）
-- [ ] **Step 4: 本地化**：所有 UI 字符串走 `String(localized:bundle:.module)`；补齐 en/zh-Hans 两份 strings
-- [ ] **Step 5: make_app.sh**（完整脚本）：
+- [ ] **Step 1: SettingsView**: `NavigationSplitView` — List on the left (with selection binding) + +/- buttons at the bottom; TabView on the right: tunnel form / general settings
+- [ ] **Step 2: TunnelFormView**: Form groups — name; mode Picker(segmented); host/port/username; authentication Picker (default key / specified key / password) → dynamic show/hide: keyFile shows a path input + browse button (NSOpenPanel) + "key has passphrase" Toggle + passphrase SecureField; password shows a SecureField; SOCKS5 shows the local port; localForward shows local port + remote address + remote port; auto-connect Toggle. Save button: passphrase/password written to KeychainStore; if the tunnel is currently connected, show a confirmation "Reconnect to apply?" (confirm → disconnect+connect)
+- [ ] **Step 3: GeneralSettingsView**: launch-at-login Toggle → `SMAppService.mainApp.register()/unregister()` (initialize by reading `SMAppService.mainApp.status`; failure under SPM `swift run` is expected — show an error message without crashing)
+- [ ] **Step 4: Localization**: all UI strings go through `String(localized:bundle:.module)`; fill in both en/zh-Hans strings files
+- [ ] **Step 5: make_app.sh** (complete script):
 
 ```bash
 #!/bin/bash
@@ -380,10 +380,10 @@ codesign --force --deep -s - "$APP"
 echo "Built: $APP"
 ```
 
-- [ ] **Step 6: `make app` 成功产出、`swift test` 全绿；写 README（构建、使用、注意事项）；commit `feat: 配置窗口/开机自启/本地化/app打包`**
+- [ ] **Step 6: `make app` produces the artifact successfully, `swift test` all green; write the README (build, usage, caveats); commit `feat: 配置窗口/开机自启/本地化/app打包`**
 
-### Task 10: 收尾验证
+### Task 10: Final verification
 
-- [ ] **Step 1: 全量 `swift test` + `make app`，确认零失败零警告（可接受的第三方警告除外）**
-- [ ] **Step 2: 手工验证清单写入 README**：真实主机连通 SOCKS5（`curl --socks5 127.0.0.1:<port>`）、端口转发（`curl 127.0.0.1:<port>`）、kill -9 应用后重启收养、菜单退出后 `pgrep ssh` 无残留、开机自启（需将 .app 放入 /Applications）
-- [ ] **Step 3: commit + 汇总报告**
+- [ ] **Step 1: Full `swift test` + `make app`, confirming zero failures and zero warnings (except acceptable third-party warnings)**
+- [ ] **Step 2: Write the manual verification checklist into the README**: SOCKS5 connectivity against a real host (`curl --socks5 127.0.0.1:<port>`), port forwarding (`curl 127.0.0.1:<port>`), adoption after `kill -9`-ing the app and restarting, no leftover `pgrep ssh` after quitting from the menu, launch at login (requires placing the .app in /Applications)
+- [ ] **Step 3: commit + summary report**

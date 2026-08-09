@@ -26,6 +26,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array>
+    <string>en</string>
+    <string>zh-Hans</string>
+  </array>
   <key>NSHumanReadableCopyright</key><string></string>
 </dict></plist>
 PLIST
