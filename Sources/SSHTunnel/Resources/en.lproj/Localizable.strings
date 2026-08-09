@@ -1,1 +1,25 @@
 "app.name" = "SSH Tunnel";
+
+/* Menu bar */
+"menu.empty" = "No tunnels — add one in Settings";
+"menu.disconnectAll" = "Disconnect All";
+"menu.settings" = "Settings…";
+"menu.quit" = "Quit";
+"tunnel.unnamed" = "Untitled";
+
+/* Tunnel states */
+"state.disconnected" = "Disconnected";
+"state.connecting" = "Connecting…";
+"state.connected" = "Connected";
+"state.reconnecting" = "Reconnecting (attempt %d)…";
+"state.error" = "Error";
+
+/* Failure reasons */
+"error.authFailed" = "Authentication failed";
+"error.portInUse" = "Local port already in use";
+"error.hostKeyChanged" = "Remote host key has changed";
+"error.launchFailed" = "Failed to launch ssh process";
+"error.transient" = "Connection failed";
+
+/* Settings window */
+"settings.title" = "SSH Tunnel Settings";

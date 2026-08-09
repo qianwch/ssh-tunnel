@@ -1,1 +1,25 @@
 "app.name" = "SSH隧道";
+
+/* 菜单栏 */
+"menu.empty" = "暂无隧道 — 请在设置中添加";
+"menu.disconnectAll" = "全部断开";
+"menu.settings" = "设置…";
+"menu.quit" = "退出";
+"tunnel.unnamed" = "未命名";
+
+/* 隧道状态 */
+"state.disconnected" = "未连接";
+"state.connecting" = "连接中…";
+"state.connected" = "已连接";
+"state.reconnecting" = "重连中（第 %d 次）…";
+"state.error" = "出错";
+
+/* 失败原因 */
+"error.authFailed" = "认证失败";
+"error.portInUse" = "本地端口被占用";
+"error.hostKeyChanged" = "远端主机密钥已变更";
+"error.launchFailed" = "ssh 进程启动失败";
+"error.transient" = "连接失败";
+
+/* 设置窗口 */
+"settings.title" = "SSH隧道设置";
