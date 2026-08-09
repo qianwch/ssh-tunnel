@@ -64,5 +64,36 @@ final class ConfigStoreTests: XCTestCase {
     func testMissingFileReturnsEmpty() {
         let store = ConfigStore()
         XCTAssertEqual(store.load(), [])
+        // 文件缺失不应产生 .bak
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: tempDir.appendingPathComponent("tunnels.json.bak").path))
+    }
+
+    func testUnreadableFileReturnsEmptyAndRenamesToBak() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let file = tempDir.appendingPathComponent("tunnels.json")
+        try Data("[]".utf8).write(to: file)
+        // chmod 000：文件存在但不可读
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+
+        let store = ConfigStore()
+        XCTAssertEqual(store.load(), [])
+        XCTAssertFalse(fm.fileExists(atPath: file.path))
+        let bak = tempDir.appendingPathComponent("tunnels.json.bak")
+        XCTAssertTrue(fm.fileExists(atPath: bak.path))
+        try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bak.path)
+    }
+
+    func testDataDirGetterHasNoSideEffect() {
+        _ = AppPaths.dataDir
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
+    }
+
+    func testSaveCreatesDataDir() throws {
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
+        try ConfigStore().save([])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.path))
     }
 }

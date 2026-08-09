@@ -43,6 +43,8 @@ struct KeychainStore {
         case errSecItemNotFound:
             var add = query
             add[kSecValueData as String] = data
+            // 显式声明可访问性：仅在解锁时可读（记录意图，亦为默认值）
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
             let addStatus = SecItemAdd(add as CFDictionary, nil)
             guard addStatus == errSecSuccess else { throw KeychainError(status: addStatus) }
         default:
