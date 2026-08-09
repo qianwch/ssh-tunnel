@@ -23,3 +23,45 @@
 
 /* 设置窗口 */
 "settings.title" = "SSH隧道设置";
+"settings.tab.tunnels" = "隧道";
+"settings.tab.general" = "通用";
+"settings.selectPrompt" = "请选择或添加隧道";
+"settings.add" = "添加隧道";
+"settings.remove" = "删除隧道";
+"tunnel.newName" = "新隧道";
+
+/* 隧道表单 */
+"form.name" = "名称";
+"form.mode" = "模式";
+"form.mode.socks5" = "SOCKS5 代理";
+"form.mode.localForward" = "端口转发";
+"form.host" = "主机";
+"form.sshPort" = "SSH 端口";
+"form.username" = "用户名";
+"form.username.prompt" = "可留空（使用 ssh 默认配置）";
+"form.auth" = "认证方式";
+"form.auth.defaultKey" = "默认密钥";
+"form.auth.keyFile" = "指定密钥文件";
+"form.auth.password" = "密码";
+"form.keyPath" = "密钥路径";
+"form.browse" = "浏览…";
+"form.hasPassphrase" = "密钥有密码";
+"form.passphrase" = "密钥密码";
+"form.password" = "登录密码";
+"form.secret.existing" = "已保存，留空保持不变";
+"form.secret.none" = "未设置";
+"form.localPort" = "本地端口";
+"form.remoteHost" = "远端目标地址";
+"form.remotePort" = "远端目标端口";
+"form.autoConnect" = "自动连接";
+"form.save" = "保存";
+"form.invalid" = "请检查端口（1-65535）与必填字段";
+"form.error.keychain" = "写入钥匙串失败";
+"form.reconnectTitle" = "重连以生效？";
+"form.reconnectMessage" = "该隧道正在运行，改动需重连后生效。";
+"form.reconnectConfirm" = "立即重连";
+"form.reconnectLater" = "稍后";
+
+/* 通用设置 */
+"general.launchAtLogin" = "开机自启";
+"general.launchAtLogin.error" = "设置开机自启失败：请先将打包后的 SSH Tunnel.app 安装到 /Applications 再启用（swift run 直跑时不可用）。";
