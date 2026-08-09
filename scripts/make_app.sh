@@ -29,5 +29,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSHumanReadableCopyright</key><string></string>
 </dict></plist>
 PLIST
+# CI 发布时经 VERSION 环境变量注入版本号（如 VERSION=1.0.1）
+if [ -n "${VERSION:-}" ]; then
+  plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+fi
 codesign --force -s - "$APP"
 echo "Built: $APP"

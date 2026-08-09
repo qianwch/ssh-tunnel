@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Run tests
+        run: swift test
+      - name: Build app bundle
+        run: bash scripts/make_app.sh
+      - name: Verify bundle
+        run: |
+          codesign --verify --strict "dist/SSH Tunnel.app"
+          plutil -lint "dist/SSH Tunnel.app/Contents/Info.plist"
