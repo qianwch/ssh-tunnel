@@ -55,7 +55,14 @@
 "form.remotePort" = "远端目标端口";
 "form.autoConnect" = "自动连接";
 "form.save" = "保存";
-"form.invalid" = "请检查端口（1-65535）与必填字段";
+"form.invalid.host" = "请填写主机";
+"form.invalid.sshPort" = "SSH 端口需为 1-65535";
+"form.invalid.localPort" = "本地端口需为 1-65535";
+"form.invalid.remoteHost" = "请填写远端目标地址";
+"form.invalid.remotePort" = "远端端口需为 1-65535";
+"form.invalid.keyPath" = "请选择密钥文件";
+"form.invalid.secret" = "请输入密码或密钥口令";
+"form.savedFeedback" = "已保存";
 "form.error.keychain" = "写入钥匙串失败";
 "form.reconnectTitle" = "重连以生效？";
 "form.reconnectMessage" = "该隧道正在运行，改动需重连后生效。";

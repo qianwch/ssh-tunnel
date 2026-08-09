@@ -55,7 +55,14 @@
 "form.remotePort" = "Remote port";
 "form.autoConnect" = "Connect automatically";
 "form.save" = "Save";
-"form.invalid" = "Check ports (1-65535) and required fields";
+"form.invalid.host" = "Host is required";
+"form.invalid.sshPort" = "SSH port must be 1-65535";
+"form.invalid.localPort" = "Local port must be 1-65535";
+"form.invalid.remoteHost" = "Remote target host is required";
+"form.invalid.remotePort" = "Remote port must be 1-65535";
+"form.invalid.keyPath" = "Choose a key file";
+"form.invalid.secret" = "Enter the password / passphrase";
+"form.savedFeedback" = "Saved";
 "form.error.keychain" = "Failed to save secret to Keychain";
 "form.reconnectTitle" = "Reconnect to apply?";
 "form.reconnectMessage" = "This tunnel is running; changes take effect after reconnecting.";

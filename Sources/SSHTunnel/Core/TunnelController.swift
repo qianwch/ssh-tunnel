@@ -49,7 +49,7 @@ final class TunnelController: ObservableObject {
     private static let reconnectExitGrace: TimeInterval = 4
 
     @Published private(set) var state: TunnelState = .disconnected
-    private(set) var config: TunnelConfig
+    @Published private(set) var config: TunnelConfig
 
     private let launcher: ProcessLaunching
     private let registry: ProcessRegistry

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 
 @testable import SSHTunnel
@@ -160,6 +161,20 @@ final class TunnelControllerTests: XCTestCase {
         portListening = true
         scheduler.fireFirstPending(delay: 0.5)
         XCTAssertEqual(c.state, .connected)
+    }
+
+    // MARK: 0. updateConfig 发布变更（设置窗口保存后侧栏/菜单需立即刷新）
+
+    func testUpdateConfigPublishesChange() {
+        let c = makeController()
+        var fired = false
+        let subscription = c.objectWillChange.sink { fired = true }
+        var newConfig = c.config
+        newConfig.name = "renamed"
+        c.updateConfig(newConfig)
+        XCTAssertTrue(fired, "updateConfig 应触发 objectWillChange，否则保存后侧栏/菜单不刷新")
+        XCTAssertEqual(c.config.name, "renamed")
+        _ = subscription
     }
 
     // MARK: 1. connect → connecting → 端口监听 → connected + 登记

@@ -25,6 +25,7 @@ struct TunnelFormView: View {
     @State private var hasStoredSecret: Bool
     @State private var showReconnectAlert = false
     @State private var saveError: String?
+    @State private var justSaved = false
 
     init(controller: TunnelController) {
         self.controller = controller
@@ -115,15 +116,19 @@ struct TunnelFormView: View {
                         .foregroundColor(.red)
                 }
                 HStack {
-                    if !isValid {
-                        Text(L("form.invalid"))
+                    if let validationError {
+                        Text(validationError)
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.orange)
+                    } else if justSaved {
+                        Text(L("form.savedFeedback"))
+                            .font(.caption)
+                            .foregroundColor(.green)
                     }
                     Spacer()
                     Button(L("form.save")) { save() }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(!isValid)
+                        .disabled(validationError != nil)
                 }
             }
         }
@@ -145,25 +150,30 @@ struct TunnelFormView: View {
         return value
     }
 
-    private var isValid: Bool {
-        guard !draft.sshHost.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
-        guard Self.validPort(sshPortText) != nil, Self.validPort(localPortText) != nil else {
-            return false
+    /// 首个未通过校验项的具体提示；nil 表示表单有效
+    private var validationError: String? {
+        if draft.sshHost.trimmingCharacters(in: .whitespaces).isEmpty {
+            return L("form.invalid.host")
         }
+        if Self.validPort(sshPortText) == nil { return L("form.invalid.sshPort") }
+        if Self.validPort(localPortText) == nil { return L("form.invalid.localPort") }
         if draft.mode == .localForward {
-            guard !draft.remoteHost.trimmingCharacters(in: .whitespaces).isEmpty,
-                Self.validPort(remotePortText) != nil
-            else { return false }
+            if draft.remoteHost.trimmingCharacters(in: .whitespaces).isEmpty {
+                return L("form.invalid.remoteHost")
+            }
+            if Self.validPort(remotePortText) == nil { return L("form.invalid.remotePort") }
         }
-        if authChoice == .keyFile {
-            guard !keyPath.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        if authChoice == .keyFile,
+            keyPath.trimmingCharacters(in: .whitespaces).isEmpty
+        {
+            return L("form.invalid.keyPath")
         }
         // 需要秘密的认证方式：首次保存必须输入秘密；已有存量时留空表示保持不变
         if needsSecret {
             let secretInput = authChoice == .password ? password : passphrase
-            if secretInput.isEmpty && !hasStoredSecret { return false }
+            if secretInput.isEmpty && !hasStoredSecret { return L("form.invalid.secret") }
         }
-        return true
+        return nil
     }
 
     /// 当前选择的认证方式是否需要秘密（密码 / 带口令密钥）
@@ -238,6 +248,8 @@ struct TunnelFormView: View {
         }
         saveError = nil
         manager.updateTunnel(draft)
+        justSaved = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { justSaved = false }
         if secretToStore != nil {
             hasStoredSecret = true
             passphrase = ""
