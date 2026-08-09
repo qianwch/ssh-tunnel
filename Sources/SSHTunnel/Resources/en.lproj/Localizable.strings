@@ -1,0 +1,67 @@
+"app.name" = "SSH Tunnel";
+
+/* Menu bar */
+"menu.empty" = "No tunnels — add one in Settings";
+"menu.disconnectAll" = "Disconnect All";
+"menu.settings" = "Settings…";
+"menu.quit" = "Quit";
+"tunnel.unnamed" = "Untitled";
+
+/* Tunnel states */
+"state.disconnected" = "Disconnected";
+"state.connecting" = "Connecting…";
+"state.connected" = "Connected";
+"state.reconnecting" = "Reconnecting (attempt %d)…";
+"state.error" = "Error";
+
+/* Failure reasons */
+"error.authFailed" = "Authentication failed";
+"error.portInUse" = "Local port already in use";
+"error.hostKeyChanged" = "Remote host key has changed";
+"error.launchFailed" = "Failed to launch ssh process";
+"error.transient" = "Connection failed";
+
+/* Settings window */
+"settings.title" = "SSH Tunnel Settings";
+"settings.tab.tunnels" = "Tunnels";
+"settings.tab.general" = "General";
+"settings.selectPrompt" = "Select or add a tunnel";
+"settings.add" = "Add tunnel";
+"settings.remove" = "Remove tunnel";
+"tunnel.newName" = "New Tunnel";
+
+/* Tunnel form */
+"form.name" = "Name";
+"form.mode" = "Mode";
+"form.mode.socks5" = "SOCKS5 Proxy";
+"form.mode.localForward" = "Port Forward";
+"form.host" = "Host";
+"form.sshPort" = "SSH Port";
+"form.username" = "Username";
+"form.username.prompt" = "Optional (uses ssh defaults)";
+"form.auth" = "Authentication";
+"form.auth.defaultKey" = "Default key";
+"form.auth.keyFile" = "Key file";
+"form.auth.password" = "Password";
+"form.keyPath" = "Key path";
+"form.browse" = "Browse…";
+"form.hasPassphrase" = "Key has passphrase";
+"form.passphrase" = "Passphrase";
+"form.password" = "Login password";
+"form.secret.existing" = "Saved — leave blank to keep";
+"form.secret.none" = "Not set";
+"form.localPort" = "Local port";
+"form.remoteHost" = "Remote host";
+"form.remotePort" = "Remote port";
+"form.autoConnect" = "Connect automatically";
+"form.save" = "Save";
+"form.invalid" = "Check ports (1-65535) and required fields";
+"form.error.keychain" = "Failed to save secret to Keychain";
+"form.reconnectTitle" = "Reconnect to apply?";
+"form.reconnectMessage" = "This tunnel is running; changes take effect after reconnecting.";
+"form.reconnectConfirm" = "Reconnect Now";
+"form.reconnectLater" = "Later";
+
+/* General settings */
+"general.launchAtLogin" = "Launch at login";
+"general.launchAtLogin.error" = "Could not update the login item. Install the packaged SSH Tunnel.app (e.g. into /Applications) first — this is unavailable when running via swift run.";
