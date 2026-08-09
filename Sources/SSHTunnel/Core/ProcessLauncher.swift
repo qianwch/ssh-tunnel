@@ -82,17 +82,22 @@ final class LaunchedProcessHandle: TunnelProcessHandle {
             }
             guard let self else { return }
             self.lock.lock()
-            self.buffer.append(data)
-            if self.buffer.count > Self.stderrCap {
-                self.buffer.removeFirst(self.buffer.count - Self.stderrCap)
-            }
+            self.appendToBufferLocked(data)
             self.lock.unlock()
         }
 
         process.terminationHandler = { [weak self] p in
             guard let self else { return }
             let status = p.terminationStatus
+            // 先摘除异步读回调，再同步排干管道剩余数据，
+            // 确保 onExit 触发时 stderrTail 已包含最后的输出（如 "Permission denied"）
+            let readHandle = self.stderrPipe.fileHandleForReading
+            readHandle.readabilityHandler = nil
+            let remaining = (try? readHandle.readToEnd()) ?? nil
             self.lock.lock()
+            if let remaining, !remaining.isEmpty {
+                self.appendToBufferLocked(remaining)
+            }
             self.exitStatus = status
             let callback = self.onExitStorage
             self.lock.unlock()
@@ -104,8 +109,26 @@ final class LaunchedProcessHandle: TunnelProcessHandle {
         try process.run()
     }
 
-    func terminate() { _ = Darwin.kill(pid, SIGTERM) }
-    func kill9() { _ = Darwin.kill(pid, SIGKILL) }
+    /// 追加数据并裁剪到尾部 4KB。调用前必须持有 lock。
+    private func appendToBufferLocked(_ data: Data) {
+        buffer.append(data)
+        if buffer.count > Self.stderrCap {
+            buffer.removeFirst(buffer.count - Self.stderrCap)
+        }
+    }
+
+    func terminate() { signalIfRunning(SIGTERM) }
+    func kill9() { signalIfRunning(SIGKILL) }
+
+    /// 仅在进程尚未退出时发送信号，避免 pid 复用误杀无辜进程
+    private func signalIfRunning(_ sig: Int32) {
+        lock.lock()
+        let stillRunning = exitStatus == nil
+        lock.unlock()
+        if stillRunning {
+            _ = Darwin.kill(pid, sig)
+        }
+    }
 }
 
 /// 收养进程：DispatchSource 监控退出（退出码不可得，报 -1），无 stderr
@@ -150,12 +173,32 @@ final class AdoptedProcessHandle: TunnelProcessHandle {
         }
         src.resume()
         self.source = src
+
+        // DispatchSource 对已死 pid 永远不会触发：resume 后复查存活性。
+        // 若进程已不存在（ESRCH），直接标记已退出，
+        // 由 onExit setter 的"设置晚于退出仍补发"逻辑投递回调。
+        if Darwin.kill(pid, 0) == -1 && errno == ESRCH {
+            lock.lock()
+            exited = true
+            lock.unlock()
+            src.cancel()
+        }
     }
 
     deinit {
         source?.cancel()
     }
 
-    func terminate() { _ = Darwin.kill(pid, SIGTERM) }
-    func kill9() { _ = Darwin.kill(pid, SIGKILL) }
+    func terminate() { signalIfRunning(SIGTERM) }
+    func kill9() { signalIfRunning(SIGKILL) }
+
+    /// 仅在进程尚未退出时发送信号，避免 pid 复用误杀无辜进程
+    private func signalIfRunning(_ sig: Int32) {
+        lock.lock()
+        let stillRunning = !exited
+        lock.unlock()
+        if stillRunning {
+            _ = Darwin.kill(pid, sig)
+        }
+    }
 }
