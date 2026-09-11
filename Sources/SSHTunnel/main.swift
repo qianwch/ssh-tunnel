@@ -1,6 +1,6 @@
 import Foundation
 
-// askpass 模式：被 ssh 以 SSH_ASKPASS 回调时输出密码后直接退出
+// askpass mode: when invoked by ssh via SSH_ASKPASS, print the password and exit immediately
 if Askpass.runIfNeeded() { exit(0) }
 
 SSHTunnelApp.main()

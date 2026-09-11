@@ -5,7 +5,7 @@ final class ProcessLauncherTests: XCTestCase {
     private let launcher = DefaultProcessLauncher()
     private let env = ["PATH": "/usr/bin:/bin"]
 
-    // 回归 Fix 1：onExit 触发时 stderrTail 必须已包含进程最后的输出
+    // Regression Fix 1: when onExit fires, stderrTail must already contain the process's final output
     func testLaunchDeliversExitCodeAndStderrTailAtExit() throws {
         let handle = try launcher.launch(
             argv: ["/bin/sh", "-c", "echo boom >&2; exit 3"], env: env)
@@ -20,12 +20,12 @@ final class ProcessLauncherTests: XCTestCase {
         waitForExpectations(timeout: 10)
         XCTAssertEqual(code, 3)
         XCTAssertTrue(tailAtExit?.contains("boom") ?? false,
-                      "stderrTail 应含 boom，实际=\(tailAtExit ?? "nil")")
+                      "stderrTail should contain boom, got=\(tailAtExit ?? "nil")")
     }
 
-    // 尾部语义：>4KB 输出时缓冲上限 4096 字节，且保留的是最后的内容
+    // Tail semantics: with >4KB of output the buffer is capped at 4096 bytes and keeps the latest content
     func testStderrTailCappedAt4KBKeepsLastContent() throws {
-        // 约 400 行 × ~30 字节 ≈ 12KB，远超 4KB 上限
+        // About 400 lines × ~30 bytes ≈ 12KB, well over the 4KB cap
         let script = """
         i=0; while [ $i -lt 400 ]; do echo "line-$i-aaaaaaaaaaaaaaaaaaaa" >&2; i=$((i+1)); done; \
         echo LAST_MARKER >&2
@@ -40,11 +40,11 @@ final class ProcessLauncherTests: XCTestCase {
         waitForExpectations(timeout: 10)
         let t = try XCTUnwrap(tail)
         XCTAssertLessThanOrEqual(t.utf8.count, 4096)
-        XCTAssertTrue(t.contains("LAST_MARKER"), "尾部应含最后一行")
-        XCTAssertFalse(t.contains("line-0-"), "最早的输出应已被裁剪")
+        XCTAssertTrue(t.contains("LAST_MARKER"), "tail should contain the last line")
+        XCTAssertFalse(t.contains("line-0-"), "earliest output should have been trimmed")
     }
 
-    // 收养存活进程：SIGTERM 后 onExit(-1) 触发
+    // Adopting a live process: onExit(-1) fires after SIGTERM
     func testAdoptLiveProcessDeliversExitOnTerminate() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -65,7 +65,7 @@ final class ProcessLauncherTests: XCTestCase {
         XCTAssertEqual(handle.stderrTail, "")
     }
 
-    // 回归 Fix 2：收养已死 pid，设置 onExit 后仍应及时补发 -1
+    // Regression Fix 2: adopting a dead pid must still promptly deliver -1 once onExit is set
     func testAdoptDeadPidStillFiresOnExit() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
@@ -82,12 +82,12 @@ final class ProcessLauncherTests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertEqual(code, -1)
 
-        // Fix 3：已退出后发信号应被守卫拦截，不崩溃
+        // Fix 3: signalling after exit is intercepted by the guard; no crash
         handle.terminate()
         handle.kill9()
     }
 
-    // Fix 3：直接子进程退出后调用 terminate()/kill9() 不崩溃
+    // Fix 3: calling terminate()/kill9() after a direct child exits does not crash
     func testSignalsAfterExitDoNotCrash() throws {
         let handle = try launcher.launch(argv: ["/usr/bin/true"], env: env)
         let exp = expectation(description: "onExit")

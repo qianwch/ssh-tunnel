@@ -1,13 +1,13 @@
 import Darwin
 import Foundation
 
-/// 进程探测：查询指定 PID 的启动时间与 argv（用于收养前双重核验，防 PID 复用）。
+/// Process probe: queries the start time and argv of a given PID (used for double verification before adoption, guarding against PID reuse).
 protocol ProcessProbing {
-    /// 返回 nil 表示进程不存在（或不可读）
+    /// Returns nil if the process does not exist (or is unreadable)
     func info(pid: pid_t) -> (startTime: Date, argv: [String])?
 }
 
-/// 基于 sysctl 的真实实现。仅对同 uid 进程有效——我们只探测自己的 ssh 子进程，足够。
+/// Real implementation based on sysctl. Only works for processes with the same uid -- we only probe our own ssh child processes, which is sufficient.
 struct SysctlProcessProbe: ProcessProbing {
     func info(pid: pid_t) -> (startTime: Date, argv: [String])? {
         guard pid > 0,
@@ -35,13 +35,13 @@ struct SysctlProcessProbe: ProcessProbing {
         guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0,
               size >= MemoryLayout<Int32>.size else { return nil }
 
-        // 缓冲区布局：int32 argc | exec_path\0 | 若干填充\0 | argv[0]\0 argv[1]\0 ...
+        // Buffer layout: int32 argc | exec_path\0 | some padding \0 | argv[0]\0 argv[1]\0 ...
         let argc = buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
         guard argc > 0 else { return nil }
         var idx = MemoryLayout<Int32>.size
-        // 跳过 exec_path
+        // Skip exec_path
         while idx < size, buffer[idx] != 0 { idx += 1 }
-        // 跳过可能的多个填充 NUL
+        // Skip any number of padding NULs
         while idx < size, buffer[idx] == 0 { idx += 1 }
 
         var args: [String] = []

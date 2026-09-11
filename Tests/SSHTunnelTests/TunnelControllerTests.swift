@@ -5,7 +5,7 @@ import XCTest
 
 // MARK: - Mocks
 
-/// 可手动触发退出、可设置 stderr 的进程句柄 mock
+/// Process handle mock with manually triggerable exit and settable stderr
 private final class HandleMock: TunnelProcessHandle {
     var pid: pid_t = 0
     var stderrTail: String = ""
@@ -15,7 +15,7 @@ private final class HandleMock: TunnelProcessHandle {
 
     func terminate() { terminateCount += 1 }
     func kill9() { kill9Count += 1 }
-    /// 模拟进程退出（测试在主线程同步触发）
+    /// Simulates process exit (tests trigger it synchronously on the main thread)
     func fireExit(_ code: Int32 = 255) { onExit?(code) }
 }
 
@@ -25,7 +25,7 @@ private final class LauncherMock: ProcessLaunching {
     var failNextLaunch = false
     private(set) var launchedArgv: [[String]] = []
     private(set) var adoptedPids: [pid_t] = []
-    /// 按拉起/收养顺序保存的句柄
+    /// Handles stored in launch/adoption order
     private(set) var handles: [HandleMock] = []
 
     func launch(argv: [String], env: [String: String]) throws -> TunnelProcessHandle {
@@ -47,7 +47,7 @@ private final class LauncherMock: ProcessLaunching {
     }
 }
 
-/// 记录延时任务、可手动触发的调度器 mock
+/// Scheduler mock that records delayed tasks and lets tests fire them manually
 private final class SchedulerMock: Scheduling {
     final class Token: SchedulerCancellable {
         var cancelled = false
@@ -71,14 +71,14 @@ private final class SchedulerMock: Scheduling {
         return token
     }
 
-    /// 未触发且未取消的任务下标
+    /// Indices of tasks that are neither fired nor cancelled
     var pendingIndices: [Int] {
         entries.indices.filter { !entries[$0].fired && !entries[$0].token.cancelled }
     }
 
     var pendingDelays: [TimeInterval] { pendingIndices.map { entries[$0].delay } }
 
-    /// 触发指定下标的任务（已取消则不执行）
+    /// Fires the task at the given index (no-op if cancelled)
     @MainActor func fire(_ index: Int) {
         guard entries.indices.contains(index),
             !entries[index].fired, !entries[index].token.cancelled
@@ -87,7 +87,7 @@ private final class SchedulerMock: Scheduling {
         entries[index].work()
     }
 
-    /// 触发第一个匹配 delay 的待执行任务；返回是否触发
+    /// Fires the first pending task matching delay; returns whether one was fired
     @MainActor @discardableResult
     func fireFirstPending(delay: TimeInterval) -> Bool {
         guard let idx = pendingIndices.first(where: { entries[$0].delay == delay }) else {
@@ -98,7 +98,7 @@ private final class SchedulerMock: Scheduling {
     }
 }
 
-/// 进程探测 mock（登记 startTime 用；默认查无此进程 → 回退 Date()）
+/// Process probe mock (used for the registered startTime; by default no process is found → falls back to Date())
 private final class ProbeMock: ProcessProbing {
     var table: [pid_t: (startTime: Date, argv: [String])] = [:]
     func info(pid: pid_t) -> (startTime: Date, argv: [String])? { table[pid] }
@@ -155,7 +155,7 @@ final class TunnelControllerTests: XCTestCase {
         )
     }
 
-    /// connect() 并触发端口轮询直至 connected
+    /// Calls connect() and drives port polling until connected
     private func connectUntilConnected(_ c: TunnelController) {
         c.connect()
         portListening = true
@@ -163,7 +163,7 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(c.state, .connected)
     }
 
-    // MARK: 0. updateConfig 发布变更（设置窗口保存后侧栏/菜单需立即刷新）
+    // MARK: 0. updateConfig publishes changes (sidebar/menu must refresh immediately after saving in the settings window)
 
     func testUpdateConfigPublishesChange() {
         let c = makeController()
@@ -172,69 +172,69 @@ final class TunnelControllerTests: XCTestCase {
         var newConfig = c.config
         newConfig.name = "renamed"
         c.updateConfig(newConfig)
-        XCTAssertTrue(fired, "updateConfig 应触发 objectWillChange，否则保存后侧栏/菜单不刷新")
+        XCTAssertTrue(fired, "updateConfig should fire objectWillChange; otherwise the sidebar/menu does not refresh after saving")
         XCTAssertEqual(c.config.name, "renamed")
         _ = subscription
     }
 
-    // MARK: 1. connect → connecting → 端口监听 → connected + 登记
+    // MARK: 1. connect → connecting → port listening → connected + registered
 
     func testConnectTransitionsToConnectedWhenPortListens() {
         let c = makeController()
         c.connect()
         XCTAssertEqual(c.state, .connecting)
         XCTAssertEqual(launcher.launchedArgv.count, 1)
-        // 已登记
+        // Registered
         XCTAssertEqual(registry.allPIDs(), [launcher.handles[0].pid])
 
-        // 端口未监听：继续轮询
+        // Port not listening yet: keep polling
         XCTAssertTrue(scheduler.fireFirstPending(delay: 0.5))
         XCTAssertEqual(c.state, .connecting)
 
-        // 端口开始监听 → connected
+        // Port starts listening → connected
         portListening = true
         XCTAssertTrue(scheduler.fireFirstPending(delay: 0.5))
         XCTAssertEqual(c.state, .connected)
         XCTAssertEqual(registry.allPIDs(), [launcher.handles[0].pid])
     }
 
-    // MARK: 2. 退出 → 退避重连 1s, 2s, 4s
+    // MARK: 2. Exit → backoff reconnect 1s, 2s, 4s
 
     func testExitSchedulesBackoffReconnects() {
         let c = makeController()
         connectUntilConnected(c)
 
-        // 第一次退出 → reconnecting(1)，1s 后重试
+        // First exit → reconnecting(1), retry after 1s
         portListening = false
         launcher.handles[0].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
         XCTAssertEqual(scheduler.pendingDelays, [1])
-        // 退出后应从登记表移除
+        // Should be removed from the registry after exit
         XCTAssertEqual(registry.allPIDs(), [])
 
-        // 触发重试 → 再次拉起，端口未监听时保持 reconnecting
+        // Fire the retry → launched again; stays reconnecting while the port is not listening
         XCTAssertTrue(scheduler.fireFirstPending(delay: 1))
         XCTAssertEqual(launcher.launchedArgv.count, 2)
 
-        // 第二次退出 → reconnecting(2)，2s
+        // Second exit → reconnecting(2), 2s
         launcher.handles[1].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 2))
         XCTAssertEqual(scheduler.pendingDelays, [2])
 
-        // 第三次退出 → reconnecting(3)，4s
+        // Third exit → reconnecting(3), 4s
         XCTAssertTrue(scheduler.fireFirstPending(delay: 2))
         launcher.handles[2].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 3))
         XCTAssertEqual(scheduler.pendingDelays, [4])
     }
 
-    // MARK: 3. 稳定 30s 后计数归零
+    // MARK: 3. Attempt counter resets after 30s of stability
 
     func testStabilityPeriodResetsAttemptCounter() {
         let c = makeController()
         connectUntilConnected(c)
 
-        // 断一次并重连成功（attempt=1）
+        // Drop once and reconnect successfully (attempt=1)
         portListening = false
         launcher.handles[0].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
@@ -243,10 +243,10 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertTrue(scheduler.fireFirstPending(delay: 0.5))
         XCTAssertEqual(c.state, .connected)
 
-        // 稳定期计时器（30s）触发 → 计数归零
+        // Stability timer (30s) fires → counter resets
         XCTAssertTrue(scheduler.fireFirstPending(delay: 30))
 
-        // 再退出 → attempt 从 1 重新开始
+        // Exit again → attempt restarts from 1
         portListening = false
         launcher.handles[1].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
@@ -264,17 +264,17 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertTrue(scheduler.fireFirstPending(delay: 0.5))
         XCTAssertEqual(c.state, .connected)
 
-        // 未等到 30s 稳定期就再次退出 → attempt 累加为 2
+        // Exits again before the 30s stability window → attempt accumulates to 2
         portListening = false
         launcher.handles[1].fireExit()
         XCTAssertEqual(c.state, .reconnecting(attempt: 2))
         XCTAssertEqual(scheduler.pendingDelays, [2])
     }
 
-    // MARK: 4. 快速失败：不再重连
+    // MARK: 4. Fast failure: no more reconnects
 
     private func assertFastFail(stderr: String, kind: FailureKind, line: UInt = #line) {
-        setUp()  // 每个子场景重置环境
+        setUp()  // reset the environment for each sub-scenario
         let c = makeController()
         connectUntilConnected(c)
 
@@ -282,7 +282,7 @@ final class TunnelControllerTests: XCTestCase {
         launcher.handles[0].fireExit()
 
         XCTAssertEqual(c.state, .error(kind), line: line)
-        // 无任何重连任务（稳定期计时器随退出取消，也不应有新任务）
+        // No reconnect tasks at all (the stability timer is cancelled on exit, and no new task should appear)
         XCTAssertEqual(scheduler.pendingDelays, [], line: line)
         XCTAssertEqual(registry.allPIDs(), [], line: line)
     }
@@ -306,19 +306,19 @@ final class TunnelControllerTests: XCTestCase {
         let c = makeController()
         c.connect()
 
-        // 拉起失败（如 ssh 二进制不存在）→ 可见错误态，不调度自动重连
+        // Launch failure (e.g. ssh binary missing) → visible error state, no automatic reconnect scheduled
         XCTAssertEqual(c.state, .error(.launchFailed))
         XCTAssertEqual(scheduler.pendingDelays, [])
         XCTAssertEqual(registry.allPIDs(), [])
 
-        // error 态允许手动重试
+        // The error state allows manual retry
         launcher.failNextLaunch = false
         c.connect()
         XCTAssertEqual(c.state, .connecting)
         XCTAssertEqual(launcher.launchedArgv.count, 1)
     }
 
-    // MARK: 5. 手动断开
+    // MARK: 5. Manual disconnect
 
     func testDisconnectTerminatesAndIgnoresLateExit() {
         let c = makeController()
@@ -329,7 +329,7 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(launcher.handles[0].terminateCount, 1)
         XCTAssertEqual(registry.allPIDs(), [])
 
-        // 迟到的退出回调不应触发重连
+        // A late exit callback must not trigger a reconnect
         launcher.handles[0].fireExit()
         XCTAssertEqual(c.state, .disconnected)
         XCTAssertEqual(scheduler.pendingDelays.filter { $0 != 3 }, [])
@@ -340,12 +340,12 @@ final class TunnelControllerTests: XCTestCase {
         connectUntilConnected(c)
 
         c.disconnect()
-        // 3 秒宽限后补 SIGKILL（尽力而为）
+        // SIGKILL after a 3-second grace period (best effort)
         XCTAssertTrue(scheduler.fireFirstPending(delay: 3))
         XCTAssertEqual(launcher.handles[0].kill9Count, 1)
     }
 
-    // MARK: 6. 收养
+    // MARK: 6. Adoption
 
     func testAdoptSetsConnectedAndReconnectsOnExit() {
         let c = makeController()
@@ -357,30 +357,30 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(c.state, .connected)
         XCTAssertEqual(launcher.adoptedPids, [4321])
 
-        // 收养进程退出 → 正常重连路径
+        // Adopted process exits → normal reconnect path
         launcher.handles[0].fireExit(-1)
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
         XCTAssertEqual(scheduler.pendingDelays, [1])
     }
 
-    // MARK: 6b. reconnect：等待旧进程退出后再拉起（避免端口未释放竞态）
+    // MARK: 6b. reconnect: wait for the old process to exit before launching (avoids the port-not-yet-released race)
 
     func testReconnectWaitsForOldProcessExitBeforeRelaunch() {
         let c = makeController()
         connectUntilConnected(c)
 
         c.reconnect()
-        // 旧进程收到 SIGTERM，但新进程尚未拉起
+        // Old process received SIGTERM, but the new process is not launched yet
         XCTAssertEqual(launcher.handles[0].terminateCount, 1)
         XCTAssertEqual(c.state, .connecting)
         XCTAssertEqual(launcher.launchedArgv.count, 1)
 
-        // 旧进程真正退出 → 立即拉起新进程
+        // Old process actually exits → new process launched immediately
         launcher.handles[0].fireExit()
         XCTAssertEqual(launcher.launchedArgv.count, 2)
         XCTAssertEqual(c.state, .connecting)
 
-        // 超时兜底任务已取消，不会二次拉起
+        // Timeout fallback task is cancelled; no second launch
         XCTAssertFalse(scheduler.fireFirstPending(delay: 4))
         XCTAssertEqual(launcher.launchedArgv.count, 2)
     }
@@ -392,7 +392,7 @@ final class TunnelControllerTests: XCTestCase {
         c.reconnect()
         XCTAssertEqual(launcher.launchedArgv.count, 1)
 
-        // 旧进程迟迟不退出 → 4 秒兜底后仍拉起新进程
+        // Old process never exits → new process still launched after the 4-second fallback
         XCTAssertTrue(scheduler.fireFirstPending(delay: 4))
         XCTAssertEqual(launcher.launchedArgv.count, 2)
         XCTAssertEqual(c.state, .connecting)
@@ -403,10 +403,10 @@ final class TunnelControllerTests: XCTestCase {
         connectUntilConnected(c)
 
         c.reconnect()
-        c.disconnect()  // 等待窗口内用户手动断开
+        c.disconnect()  // user disconnects manually during the wait window
         launcher.handles[0].fireExit()
         XCTAssertEqual(c.state, .disconnected)
-        XCTAssertEqual(launcher.launchedArgv.count, 1)  // 不再拉起
+        XCTAssertEqual(launcher.launchedArgv.count, 1)  // no further launch
     }
 
     func testDuplicateReconnectDuringWaitIsIgnored() {
@@ -418,16 +418,16 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(c.state, .connecting)
         XCTAssertEqual(launcher.launchedArgv.count, 1)
 
-        // 等待窗口内重复 reconnect()：幂等忽略，不得绕过等待立即拉起
+        // Repeated reconnect() during the wait window: ignored idempotently; must not bypass the wait and launch immediately
         c.reconnect()
         XCTAssertEqual(launcher.launchedArgv.count, 1)
         XCTAssertEqual(c.state, .connecting)
 
-        // 旧进程真正退出 → 只拉起一个新进程
+        // Old process actually exits → exactly one new process launched
         launcher.handles[0].fireExit()
         XCTAssertEqual(launcher.launchedArgv.count, 2)
 
-        // 超时兜底任务已取消，不会再次拉起
+        // Timeout fallback task is cancelled; no further launch
         XCTAssertFalse(scheduler.fireFirstPending(delay: 4))
         XCTAssertEqual(launcher.launchedArgv.count, 2)
     }
@@ -439,7 +439,7 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(launcher.launchedArgv.count, 1)
     }
 
-    // MARK: 7. 网络事件
+    // MARK: 7. Network events
 
     func testNetworkBecameAvailableRetriesImmediately() {
         let c = makeController()
@@ -452,7 +452,7 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNotNil(retryIdx)
 
         c.networkBecameAvailable()
-        // 原退避任务被取消，立即重新拉起
+        // Original backoff task cancelled; relaunched immediately
         XCTAssertTrue(scheduler.entries[retryIdx!].token.cancelled)
         XCTAssertEqual(launcher.launchedArgv.count, 2)
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
@@ -467,30 +467,30 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
 
         c.networkLost()
-        // 退避任务被取消：保持 reconnecting，不再拉起
+        // Backoff task cancelled: stays reconnecting, no launch
         XCTAssertEqual(scheduler.pendingDelays, [])
         XCTAssertFalse(scheduler.fireFirstPending(delay: 1))
         XCTAssertEqual(launcher.launchedArgv.count, 1)
         XCTAssertEqual(c.state, .reconnecting(attempt: 1))
 
-        // 网络断开期间进程退出 → 不调度重试，等网络恢复
-        // （此场景下句柄已退出，无新任务）
+        // Process exits while the network is down → no retry scheduled; wait for the network to recover
+        // (In this scenario the handle has exited and there are no new tasks)
         c.networkBecameAvailable()
         XCTAssertEqual(launcher.launchedArgv.count, 2)
     }
 
-    // MARK: 8. 连接超时窗口：进程存活则持续等待
+    // MARK: 8. Connection timeout window: keep waiting while the process is alive
 
     func testStaysConnectingWhilePortNeverListensAndProcessAlive() {
         let c = makeController()
         c.connect()
 
-        // 模拟远超 20 秒窗口的轮询（50 次 × 500ms = 25s），进程未退出
+        // Simulate polling well beyond the 20-second window (50 × 500ms = 25s) with the process still alive
         for _ in 0..<50 {
             XCTAssertTrue(scheduler.fireFirstPending(delay: 0.5))
             XCTAssertEqual(c.state, .connecting)
         }
-        // 无任何非轮询任务被调度（无假转移、无重连）
+        // No non-polling task scheduled (no spurious transition, no reconnect)
         XCTAssertEqual(scheduler.pendingDelays, [0.5])
         XCTAssertEqual(launcher.launchedArgv.count, 1)
     }

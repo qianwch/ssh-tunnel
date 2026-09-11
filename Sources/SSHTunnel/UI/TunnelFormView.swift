@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// 单条隧道的编辑表单：编辑草稿副本，保存时写钥匙串并经 manager 持久化；
-/// 若该隧道当前正在运行，提示「重连以生效？」（设计文档 §8）。
+/// Edit form for a single tunnel: edits a draft copy; on save, writes the Keychain and persists via the manager;
+/// if the tunnel is currently running, asks "Reconnect to apply?" (design doc §8).
 struct TunnelFormView: View {
-    /// 认证方式的表单侧枚举（Picker 选择用；keyFile 细节由独立字段承载）
+    /// Form-side enum for the auth method (used by the Picker; keyFile details live in separate fields)
     private enum AuthChoice: Hashable, CaseIterable {
         case defaultKey, keyFile, password
     }
@@ -21,7 +21,7 @@ struct TunnelFormView: View {
     @State private var sshPortText: String
     @State private var localPortText: String
     @State private var remotePortText: String
-    /// 上次保存时已声明包含秘密（密码 / 带口令密钥）→ 秘密输入框留空表示保持不变
+    /// The last save declared a stored secret (password / key with passphrase) -> leaving the secret field empty keeps it unchanged
     @State private var hasStoredSecret: Bool
     @State private var showReconnectAlert = false
     @State private var saveError: String?
@@ -143,14 +143,14 @@ struct TunnelFormView: View {
         }
     }
 
-    // MARK: - 校验
+    // MARK: - Validation
 
     private static func validPort(_ text: String) -> Int? {
         guard let value = Int(text), (1...65535).contains(value) else { return nil }
         return value
     }
 
-    /// 首个未通过校验项的具体提示；nil 表示表单有效
+    /// Message for the first failing validation check; nil means the form is valid
     private var validationError: String? {
         if draft.sshHost.trimmingCharacters(in: .whitespaces).isEmpty {
             return L("form.invalid.host")
@@ -168,7 +168,7 @@ struct TunnelFormView: View {
         {
             return L("form.invalid.keyPath")
         }
-        // 需要秘密的认证方式：首次保存必须输入秘密；已有存量时留空表示保持不变
+        // Auth methods that need a secret: the first save requires one; if one is stored, empty means keep it unchanged
         if needsSecret {
             let secretInput = authChoice == .password ? password : passphrase
             if secretInput.isEmpty && !hasStoredSecret { return L("form.invalid.secret") }
@@ -176,17 +176,17 @@ struct TunnelFormView: View {
         return nil
     }
 
-    /// 当前选择的认证方式是否需要秘密（密码 / 带口令密钥）
+    /// Whether the selected auth method requires a secret (password / key with passphrase)
     private var needsSecret: Bool {
         authChoice == .password || (authChoice == .keyFile && hasPassphrase)
     }
 
-    /// 秘密输入框占位：提示是否已有存量秘密（绝不回显既有秘密本身）
+    /// Placeholder for the secret field: indicates whether a secret is already stored (never echoes the secret itself)
     private var secretPrompt: String {
         hasStoredSecret ? L("form.secret.existing") : L("form.secret.none")
     }
 
-    // MARK: - 动作
+    // MARK: - Actions
 
     private func browseKeyFile() {
         let panel = NSOpenPanel()
@@ -220,7 +220,7 @@ struct TunnelFormView: View {
             draft.auth = .password
         }
 
-        // 秘密仅在用户输入非空值时覆盖（留空 = 保持既有钥匙串条目）
+        // The secret is only overwritten when the user enters a non-empty value (empty = keep the existing Keychain item)
         var secretToStore: String?
         switch authChoice {
         case .password where !password.isEmpty:
@@ -238,7 +238,7 @@ struct TunnelFormView: View {
                 return
             }
         } else if !needsSecret {
-            // 切换到无秘密认证：清理既有钥匙串条目，避免旧秘密日后被静默复用
+            // Switched to an auth method without a secret: remove the existing Keychain item so the old secret is never silently reused
             do {
                 try KeychainStore().delete(id: draft.id)
             } catch {
@@ -258,7 +258,7 @@ struct TunnelFormView: View {
             hasStoredSecret = false
         }
 
-        // 正在运行的隧道：确认后重连以生效，否则下次连接生效
+        // Running tunnel: reconnect to apply if confirmed, otherwise changes take effect on the next connect
         switch controller.state {
         case .connected, .connecting, .reconnecting:
             showReconnectAlert = true

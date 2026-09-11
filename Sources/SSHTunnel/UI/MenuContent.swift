@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// 菜单栏下拉菜单内容（设计文档 §8）：
-/// 每条隧道一行（状态圆点 + 名称 + 状态文案，点击切换连接/断开；error 附一行原因），
-/// 底部：全部断开 / 设置… / 退出。
-/// 默认 menu 样式下仅使用 Button/Text/Divider，保证可渲染为原生菜单项。
+/// Menu bar dropdown content (design doc §8):
+/// one row per tunnel (status dot + name + state text; click toggles connect/disconnect; error adds a reason line),
+/// bottom: Disconnect All / Settings… / Quit.
+/// Only Button/Text/Divider are used in the default menu style so items render as native menu items.
 struct MenuContent: View {
     @EnvironmentObject private var manager: TunnelManager
     @Environment(\.openWindow) private var openWindow
@@ -31,7 +31,7 @@ struct MenuContent: View {
     }
 }
 
-/// 单条隧道菜单行；@ObservedObject 使 state 变化即时刷新菜单
+/// Menu row for a single tunnel; @ObservedObject refreshes the menu immediately on state changes
 private struct TunnelMenuRow: View {
     @ObservedObject var controller: TunnelController
     @EnvironmentObject private var manager: TunnelManager
@@ -50,7 +50,7 @@ private struct TunnelMenuRow: View {
         return name.isEmpty ? L("tunnel.unnamed") : name
     }
 
-    /// 状态圆点：灰=断开 / 黄=连接中·重连中 / 绿=已连接 / 红=错误
+    /// Status dot: gray = disconnected / yellow = connecting or reconnecting / green = connected / red = error
     private var dot: String {
         switch controller.state {
         case .disconnected: return "⚪"

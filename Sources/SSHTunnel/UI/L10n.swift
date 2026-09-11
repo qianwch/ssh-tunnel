@@ -1,12 +1,12 @@
 import Foundation
 
-/// 本地化辅助：从 SPM 资源 bundle（Bundle.module）解析字符串。
-/// 所有用户可见文案统一经此取值，保证 en / zh-Hans 双语覆盖。
+/// Localization helper: resolves strings from the SPM resource bundle (Bundle.module).
+/// All user-visible text goes through here to guarantee en / zh-Hans coverage.
 func L(_ key: String) -> String {
     Bundle.module.localizedString(forKey: key, value: key, table: nil)
 }
 
-/// 带格式参数版本（如 "state.reconnecting" = "重连中（第 %d 次）"）
+/// Variant with format arguments (e.g. "state.reconnecting" = "Reconnecting (attempt %d)")
 func L(_ key: String, _ args: CVarArg...) -> String {
     String(format: L(key), arguments: args)
 }

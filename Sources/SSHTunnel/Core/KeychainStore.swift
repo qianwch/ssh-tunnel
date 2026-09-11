@@ -5,7 +5,7 @@ struct KeychainError: Error, Equatable {
     let status: OSStatus
 }
 
-/// 通用密码钥匙串存储：service=com.sshtunnel.app，account=隧道 UUID 字符串。
+/// Generic-password Keychain store: service = AppPaths.keychainService, account = tunnel UUID string.
 struct KeychainStore {
     private func baseQuery(id: UUID) -> [String: Any] {
         [
@@ -43,7 +43,7 @@ struct KeychainStore {
         case errSecItemNotFound:
             var add = query
             add[kSecValueData as String] = data
-            // 显式声明可访问性：仅在解锁时可读（记录意图，亦为默认值）
+            // Explicitly declare accessibility: readable only when unlocked (documents intent; also the default)
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
             let addStatus = SecItemAdd(add as CFDictionary, nil)
             guard addStatus == errSecSuccess else { throw KeychainError(status: addStatus) }
@@ -54,7 +54,7 @@ struct KeychainStore {
 
     func delete(id: UUID) throws {
         let status = SecItemDelete(baseQuery(id: id) as CFDictionary)
-        // 幂等：不存在也算成功
+        // Idempotent: a missing item still counts as success
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError(status: status)
         }

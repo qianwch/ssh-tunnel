@@ -30,7 +30,7 @@ final class KeychainStoreTests: XCTestCase {
         try store.set(id: Self.testID, secret: "gone")
         try store.delete(id: Self.testID)
         XCTAssertNil(try store.get(id: Self.testID))
-        // delete 幂等：再次删除不应抛错
+        // delete is idempotent: deleting again must not throw
         XCTAssertNoThrow(try store.delete(id: Self.testID))
     }
 }

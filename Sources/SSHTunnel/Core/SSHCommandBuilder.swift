@@ -1,8 +1,8 @@
 import Foundation
 
-/// 由 TunnelConfig 构造 ssh 子进程的 argv 与环境变量（纯函数，顺序确定）。
+/// Builds the ssh child process argv and environment variables from a TunnelConfig (pure function, deterministic order).
 enum SSHCommandBuilder {
-    /// 固定 -o 选项，顺序即 argv 顺序
+    /// Fixed -o options; their order is the argv order
     private static let fixedOptions = [
         "ServerAliveInterval=15",
         "ServerAliveCountMax=3",
@@ -34,7 +34,7 @@ enum SSHCommandBuilder {
             argv += ["-i", path]
             needsAskpass = hasPassphrase
         case .password:
-            // 显式限定认证方式，避免 ssh 先尝试密钥浪费认证次数
+            // Explicitly restrict the auth method so ssh does not waste auth attempts trying keys first
             argv += [
                 "-o", "NumberOfPasswordPrompts=1",
                 "-o", "PreferredAuthentications=password,keyboard-interactive",
@@ -44,7 +44,7 @@ enum SSHCommandBuilder {
 
         argv.append(config.username.isEmpty ? config.sshHost : "\(config.username)@\(config.sshHost)")
 
-        // 继承当前环境（保留 SSH_AUTH_SOCK 等），按需注入 askpass 变量
+        // Inherit the current environment (keeps SSH_AUTH_SOCK etc.), injecting askpass variables as needed
         var env = ProcessInfo.processInfo.environment
         if needsAskpass {
             env["SSH_ASKPASS"] = URL(fileURLWithPath: CommandLine.arguments[0])

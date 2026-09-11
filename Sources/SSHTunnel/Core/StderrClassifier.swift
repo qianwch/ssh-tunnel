@@ -1,17 +1,17 @@
 import Foundation
 
-/// ssh 退出后按 stderr 尾部内容分类失败原因
+/// Classifies the failure reason from the stderr tail after ssh exits
 enum FailureKind: Equatable {
-    case authFailed      // 认证失败：停止重连，防触发服务端 fail2ban
-    case portInUse       // 本地端口占用 / 转发建立失败：停止重连
-    case hostKeyChanged  // 远端主机密钥变更：停止重连并提示用户处理
-    case transient       // 其余视为瞬时故障：走退避重连
-    case launchFailed    // 进程拉起失败（如 ssh 二进制不存在）：停止重连（设计文档 §9）
+    case authFailed      // Authentication failed: stop reconnecting to avoid triggering server-side fail2ban
+    case portInUse       // Local port in use / forwarding setup failed: stop reconnecting
+    case hostKeyChanged  // Remote host key changed: stop reconnecting and prompt the user to handle it
+    case transient       // Everything else is a transient failure: reconnect with backoff
+    case launchFailed    // Process launch failed (e.g. ssh binary missing): stop reconnecting (design doc §9)
 }
 
 enum StderrClassifier {
     static func classify(_ tail: String) -> FailureKind {
-        // 快速失败特征优先于瞬时噪音；hostKeyChanged 最高优先
+        // Fast-fail signatures take priority over transient noise; hostKeyChanged has the highest priority
         if tail.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
             return .hostKeyChanged
         }

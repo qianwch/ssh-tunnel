@@ -1,6 +1,6 @@
 import Foundation
 
-/// running.json 中的一条受管进程记录
+/// A single managed process record in running.json
 struct RunningRecord: Codable, Equatable {
     let tunnelID: UUID
     let pid: Int32
@@ -8,9 +8,9 @@ struct RunningRecord: Codable, Equatable {
     let argv: [String]
 }
 
-/// 受管 ssh 进程登记表：running.json 原子读写；启动时 reconcile 决定收养或清理。
+/// Managed ssh process registry: atomic read/write of running.json; reconcile at startup decides adoption or cleanup.
 final class ProcessRegistry {
-    /// 启动时间核验容差：进程真实启动时刻与记录相差超过此值视为 PID 复用
+    /// Start time verification tolerance: if the real process start time differs from the record by more than this, treat it as PID reuse
     private static let startTimeTolerance: TimeInterval = 2
 
     private let probe: ProcessProbing
@@ -34,8 +34,8 @@ final class ProcessRegistry {
         try write(records)
     }
 
-    /// 逐条核验：PID 存活且 startTime（±2s）与 argv 均一致 → 可收养；
-    /// 否则视为失效并从文件中清除。
+    /// Verifies each entry: PID alive and both startTime (within 2s) and argv match -> adoptable;
+    /// otherwise treat it as stale and remove it from the file.
     func reconcile() -> [UUID: RunningRecord] {
         let records = read()
         var adoptable: [UUID: RunningRecord] = [:]
@@ -58,7 +58,7 @@ final class ProcessRegistry {
         read().map { $0.pid }
     }
 
-    // MARK: - 文件读写
+    // MARK: - File I/O
 
     private func read() -> [RunningRecord] {
         guard FileManager.default.fileExists(atPath: file.path),

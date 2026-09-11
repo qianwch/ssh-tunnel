@@ -3,7 +3,7 @@ import XCTest
 
 @testable import SSHTunnel
 
-// MARK: - Mocks（与 TunnelControllerTests 同构，作用域私有）
+// MARK: - Mocks (same shape as in TunnelControllerTests, file-private)
 
 private final class HandleMock: TunnelProcessHandle {
     var pid: pid_t = 0
@@ -84,7 +84,7 @@ final class TunnelManagerTests: XCTestCase {
         )
     }
 
-    // MARK: aggregateIcon 四分支（纯函数）
+    // MARK: aggregateIcon four branches (pure function)
 
     func testAggregateIconAnyErrorWins() {
         XCTAssertEqual(
@@ -113,7 +113,7 @@ final class TunnelManagerTests: XCTestCase {
             TunnelManager.aggregateIcon(for: [.connected, .reconnecting(attempt: 2)]), "lock")
     }
 
-    // MARK: 控制器状态变更转发到 manager.objectWillChange
+    // MARK: Controller state changes are forwarded to manager.objectWillChange
 
     func testControllerStateChangeForwardsToManagerObjectWillChange() {
         let manager = makeManager()
@@ -127,10 +127,10 @@ final class TunnelManagerTests: XCTestCase {
         let sub = manager.objectWillChange.sink { changeCount += 1 }
         defer { sub.cancel() }
 
-        // controllers 数组不变，仅单个控制器 state 变化（disconnected → connecting）
+        // controllers array unchanged; only a single controller's state changes (disconnected → connecting)
         let before = changeCount
         manager.connect(id: config.id)
         XCTAssertEqual(manager.controllers.first?.state, .connecting)
-        XCTAssertGreaterThan(changeCount, before, "控制器状态变化应转发到 manager")
+        XCTAssertGreaterThan(changeCount, before, "controller state changes should be forwarded to the manager")
     }
 }

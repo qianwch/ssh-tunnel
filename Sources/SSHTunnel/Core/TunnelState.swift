@@ -1,4 +1,4 @@
-/// 单条隧道的运行状态（见设计文档 §6 状态机）
+/// Runtime state of a single tunnel (see design doc §6 state machine)
 enum TunnelState: Equatable {
     case disconnected
     case connecting

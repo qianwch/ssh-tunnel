@@ -1,7 +1,7 @@
 import XCTest
 @testable import SSHTunnel
 
-/// 可编程的进程探测 mock
+/// Programmable process probe mock
 private final class MockProbe: ProcessProbing {
     var table: [pid_t: (startTime: Date, argv: [String])] = [:]
     func info(pid: pid_t) -> (startTime: Date, argv: [String])? { table[pid] }
@@ -48,7 +48,7 @@ final class ProcessRegistryTests: XCTestCase {
         let file = tempDir.appendingPathComponent("running.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(registry.allPIDs(), [record.pid])
-        // 新实例从文件重读，验证持久化
+        // A new instance re-reads from the file, verifying persistence
         XCTAssertEqual(makeRegistry().allPIDs(), [record.pid])
 
         try registry.unregister(tunnelID: record.tunnelID)
@@ -75,14 +75,14 @@ final class ProcessRegistryTests: XCTestCase {
 
         let adoptable = registry.reconcile()
         XCTAssertEqual(adoptable, [record.tunnelID: record])
-        // 记录保留在文件中
+        // The record stays in the file
         XCTAssertEqual(makeRegistry().allPIDs(), [1234])
     }
 
     func testReconcileDropsDeadPid() throws {
         let registry = makeRegistry()
         try registry.register(makeRecord(pid: 1234))
-        // probe.table 为空 = 进程不存在
+        // Empty probe.table = process does not exist
 
         XCTAssertEqual(registry.reconcile(), [:])
         XCTAssertEqual(makeRegistry().allPIDs(), [])
@@ -92,7 +92,7 @@ final class ProcessRegistryTests: XCTestCase {
         let registry = makeRegistry()
         let start = Date()
         try registry.register(makeRecord(pid: 1234, start: start))
-        // PID 复用：同 pid 但 argv 不同
+        // PID reuse: same pid but different argv
         probe.table[1234] = (start, ["/bin/sleep", "30"])
 
         XCTAssertEqual(registry.reconcile(), [:])

@@ -1,10 +1,10 @@
 import Darwin
 import Foundation
 
-/// 本地端口监听探测（bind 探测法）：connected 判定依据。
+/// Local port listen probe (bind method): the basis for the connected determination.
 enum PortProbe {
-    /// 尝试 bind 127.0.0.1:port（不开 SO_REUSEADDR）：
-    /// EADDRINUSE 说明有进程在监听 → true；bind 成功说明空闲 → false。
+    /// Attempts to bind 127.0.0.1:port (without SO_REUSEADDR):
+    /// EADDRINUSE means a process is listening -> true; a successful bind means the port is free -> false.
     static func isListening(port: UInt16) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }

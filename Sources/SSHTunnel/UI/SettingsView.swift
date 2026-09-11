@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 设置窗口：隧道 / 通用 两个 Tab（设计文档 §8 配置窗口）
+/// Settings window: Tunnels / General tabs (design doc §8, configuration window)
 struct SettingsView: View {
     @EnvironmentObject private var manager: TunnelManager
 
@@ -15,7 +15,7 @@ struct SettingsView: View {
     }
 }
 
-/// 隧道 Tab：左侧列表 + 增删按钮，右侧选中隧道的编辑表单
+/// Tunnels tab: list with add/remove buttons on the left, edit form for the selected tunnel on the right
 private struct TunnelsSettingsTab: View {
     @EnvironmentObject private var manager: TunnelManager
     @State private var selection: UUID?
@@ -51,7 +51,7 @@ private struct TunnelsSettingsTab: View {
                 let controller = manager.controllers.first(where: { $0.config.id == id })
             {
                 TunnelFormView(controller: controller)
-                    .id(id)  // 切换选中项时重建表单（重新装载草稿）
+                    .id(id)  // Rebuild the form when the selection changes (reloads the draft)
             } else {
                 Text(L("settings.selectPrompt"))
                     .foregroundColor(.secondary)
@@ -69,11 +69,11 @@ private struct TunnelsSettingsTab: View {
     private func removeSelected() {
         guard let id = selection else { return }
         selection = nil
-        manager.deleteTunnel(id: id)  // 内部已断开连接并清理钥匙串
+        manager.deleteTunnel(id: id)  // Internally disconnects and cleans up the Keychain
     }
 }
 
-/// 侧栏行：状态色点 + 名称
+/// Sidebar row: status dot + name
 private struct TunnelListRow: View {
     @ObservedObject var controller: TunnelController
 

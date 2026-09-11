@@ -3,14 +3,14 @@ import XCTest
 @testable import SSHTunnel
 
 final class PortProbeTests: XCTestCase {
-    /// 在 127.0.0.1 的临时端口上建监听 socket，返回 (fd, port)
+    /// Opens a listening socket on an ephemeral port on 127.0.0.1 and returns (fd, port)
     private func makeListeningSocket() throws -> (fd: Int32, port: UInt16) {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         XCTAssertGreaterThanOrEqual(fd, 0)
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0 // 内核分配临时端口
+        addr.sin_port = 0 // let the kernel pick an ephemeral port
         addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
         let bindResult = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -30,7 +30,7 @@ final class PortProbeTests: XCTestCase {
     }
 
     func testFreePortReturnsFalse() throws {
-        // 借内核分配一个临时端口后立刻关闭，得到大概率空闲的端口
+        // Let the kernel allocate an ephemeral port, then close it immediately to get a port that is very likely free
         let (fd, port) = try makeListeningSocket()
         close(fd)
         XCTAssertFalse(PortProbe.isListening(port: port))

@@ -1,20 +1,20 @@
 import Combine
 import Foundation
 
-// MARK: - 调度抽象（可测试的延时任务）
+// MARK: - Scheduling abstraction (testable delayed tasks)
 
 protocol SchedulerCancellable {
     func cancel()
 }
 
 protocol Scheduling {
-    /// 延时执行；返回可取消令牌。work 在主 actor 上执行。
+    /// Executes after a delay; returns a cancellable token. work runs on the main actor.
     @discardableResult
     func schedule(after delay: TimeInterval, _ work: @escaping @MainActor () -> Void)
         -> SchedulerCancellable
 }
 
-/// 生产实现：DispatchQueue.main.asyncAfter
+/// Production implementation: DispatchQueue.main.asyncAfter
 struct MainQueueScheduler: Scheduling {
     private final class Token: SchedulerCancellable {
         let item: DispatchWorkItem
@@ -32,20 +32,20 @@ struct MainQueueScheduler: Scheduling {
     }
 }
 
-// MARK: - 隧道状态机（设计文档 §6/§7）
+// MARK: - Tunnel state machine (design doc §6/§7)
 //
-// disconnected ─connect()→ connecting ─端口监听→ connected ─进程退出→ reconnecting（退避）
-// 快速失败（认证/端口占用/主机密钥变更）→ error，不再自动重连；手动断开 → disconnected。
+// disconnected ─connect()→ connecting ─port listening→ connected ─process exit→ reconnecting (backoff)
+// Fast failures (auth / port in use / host key changed) → error, no more auto-reconnect; manual disconnect → disconnected.
 
 @MainActor
 final class TunnelController: ObservableObject {
-    /// 端口轮询间隔
+    /// Port polling interval
     private static let portPollInterval: TimeInterval = 0.5
-    /// connected 稳定该时长后重连计数归零
+    /// Reconnect counter resets after connected stays stable for this duration
     private static let stabilityPeriod: TimeInterval = 30
-    /// 手动断开后 SIGTERM → SIGKILL 的宽限
+    /// Grace period between SIGTERM and SIGKILL after a manual disconnect
     private static let killGrace: TimeInterval = 3
-    /// reconnect() 等待旧进程退出的超时兜底
+    /// Fallback timeout for reconnect() waiting on the old process to exit
     private static let reconnectExitGrace: TimeInterval = 4
 
     @Published private(set) var state: TunnelState = .disconnected
@@ -58,13 +58,13 @@ final class TunnelController: ObservableObject {
     private let processProbe: ProcessProbing
 
     private var handle: TunnelProcessHandle?
-    /// 当前重连轮次（connected 稳定 30s 后归零）
+    /// Current reconnect attempt (resets after connected stays stable for 30s)
     private var attempt = 0
     private var networkAvailable = true
     private var pendingRetry: SchedulerCancellable?
     private var portPollTimer: SchedulerCancellable?
     private var stabilityTimer: SchedulerCancellable?
-    /// reconnect() 正在等待旧进程退出（此窗口内重复 reconnect() 幂等忽略）
+    /// reconnect() is waiting for the old process to exit (repeated reconnect() calls in this window are idempotently ignored)
     private var waitingForOldExit = false
 
     init(
@@ -84,14 +84,14 @@ final class TunnelController: ObservableObject {
         self.processProbe = processProbe
     }
 
-    // MARK: - 公开操作
+    // MARK: - Public operations
 
     func connect() {
         switch state {
         case .disconnected, .error:
             break
         default:
-            return  // connecting/connected/reconnecting 下幂等忽略
+            return  // idempotently ignored while connecting/connected/reconnecting
         }
         attempt = 0
         state = .connecting
@@ -105,18 +105,18 @@ final class TunnelController: ObservableObject {
         if let h = handle {
             handle = nil
             h.terminate()
-            // 3 秒宽限后补 SIGKILL（句柄内部对已退出进程不发信号）
+            // Follow up with SIGKILL after a 3-second grace period (the handle does not signal an already-exited process)
             scheduler.schedule(after: Self.killGrace) { h.kill9() }
         }
         try? registry.unregister(tunnelID: config.id)
         state = .disconnected
     }
 
-    /// 断开并重连；若旧进程尚在，等它真正退出（超时兜底 4 秒）再拉起新进程，
-    /// 避免旧 ssh 未释放监听端口导致 "Address already in use" 误判为 error(.portInUse)。
+    /// Disconnects and reconnects; if the old process is still alive, waits for it to actually exit (4-second fallback timeout) before launching a new one,
+    /// so that an old ssh still holding the listening port does not cause "Address already in use" to be misclassified as error(.portInUse).
     func reconnect() {
-        // 等待窗口内的重复 reconnect() 幂等忽略：此时 handle 已置 nil，
-        // 若不拦截会立即 disconnect+connect，绕过等待、重现端口未释放竞态。
+        // Repeated reconnect() calls in the wait window are idempotently ignored: handle is already nil here,
+        // and without this guard it would disconnect+connect immediately, bypassing the wait and reintroducing the unreleased-port race.
         if waitingForOldExit, state == .connecting, handle == nil {
             return
         }
@@ -125,12 +125,12 @@ final class TunnelController: ObservableObject {
             connect()
             return
         }
-        disconnect()  // SIGTERM 旧进程、注销登记、取消全部计时器（并清等待标志）
+        disconnect()  // SIGTERM the old process, unregister, cancel all timers (and clear the waiting flag)
         attempt = 0
         state = .connecting
         waitingForOldExit = true
-        // 旧进程退出或超时兜底（先到者生效）后再拉起；
-        // state/handle 守卫：期间用户手动断开或连接则放弃本次延迟拉起。
+        // Launch after the old process exits or the fallback timeout fires (whichever comes first);
+        // state/handle guards: abandon this delayed launch if the user manually disconnects or connects in the meantime.
         let proceed: @MainActor () -> Void = { [weak self] in
             guard let self, self.state == .connecting, self.handle == nil else { return }
             self.waitingForOldExit = false
@@ -138,14 +138,14 @@ final class TunnelController: ObservableObject {
             self.pendingRetry = nil
             self.startProcess()
         }
-        // disconnect() 已把 handle 置 nil，旧句柄迟到的 handleExit 会被身份比对忽略，
-        // 此处改接其退出事件用于触发重启（句柄对已退出进程会立即补发回调）。
+        // disconnect() already set handle to nil, so a late handleExit from the old handle is ignored by the identity check;
+        // here we rewire its exit event to trigger the restart (the handle delivers the callback immediately for an already-exited process).
         old.onExit = { _ in MainActor.assumeIsolated { proceed() } }
         pendingRetry = scheduler.schedule(after: Self.reconnectExitGrace) { proceed() }
     }
 
-    /// 收养 reconcile 核验通过的既有进程：直接标记 connected，退出事件走正常重连路径。
-    /// 已死 pid 由 launcher.adopt 补发 onExit（异步），随后进入重连。
+    /// Adopts an existing process that passed reconcile verification: mark connected directly; exit events go through the normal reconnect path.
+    /// For a dead pid, launcher.adopt delivers onExit (asynchronously), after which reconnection begins.
     func adopt(record: RunningRecord) {
         guard state == .disconnected, handle == nil else { return }
         let h = launcher.adopt(pid: record.pid)
@@ -155,7 +155,7 @@ final class TunnelController: ObservableObject {
         becomeConnected()
     }
 
-    /// 网络恢复：跳过退避立即重连
+    /// Network restored: skip backoff and reconnect immediately
     func networkBecameAvailable() {
         networkAvailable = true
         guard case .reconnecting = state else { return }
@@ -166,34 +166,34 @@ final class TunnelController: ObservableObject {
         }
     }
 
-    /// 网络不可达：暂停重试（保持 reconnecting，等待网络恢复）
+    /// Network unreachable: pause retries (stay in reconnecting, wait for the network to come back)
     func networkLost() {
         networkAvailable = false
         pendingRetry?.cancel()
         pendingRetry = nil
     }
 
-    /// 更新配置（是否重连由调用方决定，下次连接生效）
+    /// Updates the config (whether to reconnect is up to the caller; takes effect on the next connection)
     func updateConfig(_ newConfig: TunnelConfig) {
         config = newConfig
     }
 
-    // MARK: - 内部流转
+    // MARK: - Internal transitions
 
-    /// 拉起 ssh 进程并登记；随后轮询本地端口判定 connected
+    /// Launches the ssh process and registers it; then polls the local port to determine connected
     private func startProcess() {
         let (argv, env) = SSHCommandBuilder.build(config: config)
         let h: TunnelProcessHandle
         do {
             h = try launcher.launch(argv: argv, env: env)
         } catch {
-            // 拉起失败（如 ssh 二进制不存在）：可见错误态，不自动重连（设计文档 §9）
+            // Launch failed (e.g. ssh binary missing): visible error state, no auto-reconnect (design doc §9)
             cancelAllTimers()
             state = .error(.launchFailed)
             return
         }
         handle = h
-        // 登记优先用真实进程启动时间（收养核验依赖），探测失败回退当前时间
+        // Prefer the real process start time for registration (adoption verification depends on it); fall back to now if probing fails
         let startTime = processProbe.info(pid: h.pid)?.startTime ?? Date()
         try? registry.register(
             RunningRecord(tunnelID: config.id, pid: h.pid, startTime: startTime, argv: argv))
@@ -202,8 +202,8 @@ final class TunnelController: ObservableObject {
     }
 
     private func wireExit(of h: TunnelProcessHandle) {
-        // weak h：句柄自身的 onExit 闭包不构成强引用环；
-        // 手动断开后 handle 置 nil，迟到的退出回调经身份比对被忽略。
+        // weak h: the handle's own onExit closure does not form a strong reference cycle;
+        // after a manual disconnect handle is set to nil, and a late exit callback is ignored by the identity check.
         h.onExit = { [weak self, weak h] _ in
             MainActor.assumeIsolated {
                 guard let self, let h else { return }
@@ -213,7 +213,7 @@ final class TunnelController: ObservableObject {
     }
 
     private func handleExit(of h: TunnelProcessHandle) {
-        guard h === handle else { return }  // 迟到/陈旧回调
+        guard h === handle else { return }  // late/stale callback
         handle = nil
         cancelAllTimers()
         try? registry.unregister(tunnelID: config.id)
@@ -221,14 +221,14 @@ final class TunnelController: ObservableObject {
         if kind == .transient {
             scheduleReconnect()
         } else {
-            state = .error(kind)  // 快速失败：停止自动重连
+            state = .error(kind)  // fast failure: stop auto-reconnect
         }
     }
 
     private func scheduleReconnect() {
         attempt += 1
         state = .reconnecting(attempt: attempt)
-        guard networkAvailable else { return }  // 网络不可达：等 networkBecameAvailable
+        guard networkAvailable else { return }  // network unreachable: wait for networkBecameAvailable
         pendingRetry = scheduler.schedule(after: Backoff.delay(attempt: attempt - 1)) {
             [weak self] in
             guard let self else { return }
@@ -237,7 +237,7 @@ final class TunnelController: ObservableObject {
         }
     }
 
-    /// 每 500ms 探测本地端口；进程存活期间持续等待（spec：进程未退出则继续等待）
+    /// Probes the local port every 500ms; keeps waiting while the process is alive (spec: keep waiting as long as the process has not exited)
     private func schedulePortPoll() {
         portPollTimer = scheduler.schedule(after: Self.portPollInterval) { [weak self] in
             guard let self, self.handle != nil else { return }
@@ -253,7 +253,7 @@ final class TunnelController: ObservableObject {
         portPollTimer?.cancel()
         portPollTimer = nil
         state = .connected
-        // 稳定期计时：connected 保持 30s 后重连计数归零
+        // Stability timer: reconnect counter resets after connected holds for 30s
         stabilityTimer?.cancel()
         stabilityTimer = scheduler.schedule(after: Self.stabilityPeriod) { [weak self] in
             self?.attempt = 0

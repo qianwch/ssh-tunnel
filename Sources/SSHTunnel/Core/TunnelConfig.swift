@@ -17,10 +17,10 @@ struct TunnelConfig: Codable, Identifiable, Equatable {
     var mode: TunnelMode = .socks5
     var sshHost: String = ""
     var sshPort: Int = 22
-    var username: String = ""      // 空 = 交给 ssh 默认/config
+    var username: String = ""      // empty = defer to ssh defaults/config
     var auth: AuthMethod = .defaultKey
     var localPort: Int = 1080
-    var remoteHost: String = ""    // 仅 localForward
-    var remotePort: Int = 0        // 仅 localForward
+    var remoteHost: String = ""    // localForward only
+    var remotePort: Int = 0        // localForward only
     var autoConnect: Bool = false
 }

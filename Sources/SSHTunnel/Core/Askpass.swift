@@ -1,8 +1,8 @@
 import Foundation
 
 enum Askpass {
-    /// ssh 以 SSH_ASKPASS 回调本二进制时的处理。返回 true 表示已处理（调用方应 exit）。
-    /// env/args/secretLookup 可注入以便测试；secretLookup 为 nil 时读钥匙串。
+    /// Handles the case where ssh calls back into this binary via SSH_ASKPASS. Returns true if handled (caller should exit).
+    /// env/args/secretLookup are injectable for testing; when secretLookup is nil, the Keychain is read.
     static func runIfNeeded(
         env: [String: String] = ProcessInfo.processInfo.environment,
         args: [String] = CommandLine.arguments,
@@ -11,14 +11,14 @@ enum Askpass {
         guard let idStr = env["SSHTUNNEL_ASKPASS_ID"],
               let id = UUID(uuidString: idStr) else { return false }
         let prompt = args.dropFirst().first ?? ""
-        // accept-new 下不应出现 yes/no 确认，防御性处理
+        // A yes/no confirmation should never appear under accept-new; handled defensively
         if prompt.localizedCaseInsensitiveContains("yes/no") { print("yes"); return true }
-        // 注：try? 会展平 Optional，String?? -> String?
+        // Note: try? flattens the Optional, String?? -> String?
         let lookup = secretLookup ?? { try? KeychainStore().get(id: $0) }
         if let secret = lookup(id) {
             print(secret)
             return true
         }
-        return true // 拿不到密码也要退出，让 ssh 认证失败而不是挂起
+        return true // Exit even if no password was found, so ssh fails authentication instead of hanging
     }
 }

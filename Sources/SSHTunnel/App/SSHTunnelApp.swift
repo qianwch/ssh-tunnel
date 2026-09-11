@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 菜单栏应用入口：MenuBarExtra（图标随聚合状态变化）+ 按需打开的设置窗口。
+/// Menu bar app entry point: MenuBarExtra (icon reflects the aggregate state) + a settings window opened on demand.
 struct SSHTunnelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var manager: TunnelManager

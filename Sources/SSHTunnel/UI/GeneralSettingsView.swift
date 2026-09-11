@@ -1,9 +1,9 @@
 import ServiceManagement
 import SwiftUI
 
-/// 通用设置：开机自启（SMAppService.mainApp）。
-/// 注意：`swift run` 直跑可执行文件时 register 会失败（无 .app 包装），
-/// 属预期行为——提示需安装打包后的 .app，不崩溃。
+/// General settings: launch at login (SMAppService.mainApp).
+/// Note: register fails when the executable is run directly via `swift run` (no .app wrapper);
+/// this is expected -- we show a hint to install the packaged .app instead of crashing.
 struct GeneralSettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var errorText: String?
@@ -24,14 +24,14 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear {
-            // 每次展示时重读系统状态：外部（系统设置里）改动也能反映到开关
+            // Re-read the system state on every appearance so external changes (in System Settings) are reflected in the toggle
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
 
     private func setLaunchAtLogin(_ enable: Bool) {
         let currentlyEnabled = SMAppService.mainApp.status == .enabled
-        guard enable != currentlyEnabled else { return }  // 防错误回滚时递归触发
+        guard enable != currentlyEnabled else { return }  // Prevent recursive triggering when rolling back after an error
         do {
             if enable {
                 try SMAppService.mainApp.register()
@@ -41,7 +41,7 @@ struct GeneralSettingsView: View {
             errorText = nil
         } catch {
             errorText = L("general.launchAtLogin.error")
-            launchAtLogin = currentlyEnabled  // 回滚开关显示
+            launchAtLogin = currentlyEnabled  // Roll back the toggle display
         }
     }
 }

@@ -6,7 +6,7 @@ final class AskpassTests: XCTestCase {
 
     func testNoEnvVarReturnsFalse() {
         let handled = Askpass.runIfNeeded(env: [:], args: ["/app"]) { _ in
-            XCTFail("不应查询密码")
+            XCTFail("should not look up the password")
             return nil
         }
         XCTAssertFalse(handled)
@@ -35,7 +35,7 @@ final class AskpassTests: XCTestCase {
             env: ["SSHTUNNEL_ASKPASS_ID": id.uuidString],
             args: ["/app", "Are you sure you want to continue connecting (yes/no/[fingerprint])?"]
         ) { _ in
-            XCTFail("yes/no 提示不应查询密码")
+            XCTFail("a yes/no prompt should not look up the password")
             return nil
         }
         XCTAssertTrue(handled)

@@ -2,7 +2,7 @@ import XCTest
 @testable import SSHTunnel
 
 final class SSHCommandBuilderTests: XCTestCase {
-    /// 与实现相同的方式解析当前可执行文件绝对路径
+    /// Resolves the current executable's absolute path the same way the implementation does
     private var expectedAskpassPath: String {
         URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
     }
@@ -23,7 +23,7 @@ final class SSHCommandBuilderTests: XCTestCase {
             "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=10",
             "-o", "StrictHostKeyChecking=accept-new", "host1",
         ])
-        // defaultKey：不应注入任何 askpass 环境变量
+        // defaultKey: must not inject any askpass environment variables
         XCTAssertNil(env["SSH_ASKPASS"])
         XCTAssertNil(env["SSH_ASKPASS_REQUIRE"])
         XCTAssertNil(env["SSHTUNNEL_ASKPASS_ID"])
@@ -40,21 +40,21 @@ final class SSHCommandBuilderTests: XCTestCase {
         c.remotePort = 8888
 
         let (argv, env) = SSHCommandBuilder.build(config: c)
-        // -L 参数
+        // -L argument
         if let i = argv.firstIndex(of: "-L") {
             XCTAssertEqual(argv[i + 1], "8888:10.0.0.5:8888")
         } else {
-            XCTFail("argv 缺少 -L：\(argv)")
+            XCTFail("argv is missing -L: \(argv)")
         }
-        // -i 参数
+        // -i argument
         if let i = argv.firstIndex(of: "-i") {
             XCTAssertEqual(argv[i + 1], "/path/key")
         } else {
-            XCTFail("argv 缺少 -i：\(argv)")
+            XCTFail("argv is missing -i: \(argv)")
         }
-        // 目标在最后
+        // Target comes last
         XCTAssertEqual(argv.last, "user@host2")
-        // askpass 环境变量
+        // askpass environment variables
         XCTAssertEqual(env["SSH_ASKPASS"], expectedAskpassPath)
         XCTAssertEqual(env["SSH_ASKPASS_REQUIRE"], "force")
         XCTAssertEqual(env["SSHTUNNEL_ASKPASS_ID"], c.id.uuidString)
@@ -83,14 +83,14 @@ final class SSHCommandBuilderTests: XCTestCase {
         if let i = argv.firstIndex(of: "NumberOfPasswordPrompts=1") {
             XCTAssertEqual(argv[i - 1], "-o")
         } else {
-            XCTFail("argv 缺少 NumberOfPasswordPrompts=1：\(argv)")
+            XCTFail("argv is missing NumberOfPasswordPrompts=1: \(argv)")
         }
         if let i = argv.firstIndex(of: "PreferredAuthentications=password,keyboard-interactive") {
             XCTAssertEqual(argv[i - 1], "-o")
         } else {
-            XCTFail("argv 缺少 PreferredAuthentications：\(argv)")
+            XCTFail("argv is missing PreferredAuthentications: \(argv)")
         }
-        // 密码 -o 在固定 -o 块之后
+        // Password -o options come after the fixed -o block
         XCTAssertGreaterThan(
             argv.firstIndex(of: "NumberOfPasswordPrompts=1") ?? -1,
             argv.firstIndex(of: "StrictHostKeyChecking=accept-new") ?? Int.max
@@ -106,7 +106,7 @@ final class SSHCommandBuilderTests: XCTestCase {
         var c = TunnelConfig()
         c.sshHost = "host5"
         let (_, env) = SSHCommandBuilder.build(config: c)
-        // 继承进程环境（如 PATH / SSH_AUTH_SOCK 等）
+        // Inherits the process environment (e.g. PATH / SSH_AUTH_SOCK)
         XCTAssertEqual(env["PATH"], ProcessInfo.processInfo.environment["PATH"])
     }
 }
