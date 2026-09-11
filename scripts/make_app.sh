@@ -18,7 +18,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>SSH Tunnel</string>
-  <key>CFBundleIdentifier</key><string>com.sshtunnel.app</string>
+  <key>CFBundleIdentifier</key><string>io.github.qianwch.sshtunnel</string>
   <key>CFBundleName</key><string>SSH Tunnel</string>
   <key>CFBundleDisplayName</key><string>SSH Tunnel</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -31,10 +31,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <string>en</string>
     <string>zh-Hans</string>
   </array>
-  <key>NSHumanReadableCopyright</key><string></string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 qianwch</string>
 </dict></plist>
 PLIST
-# CI 发布时经 VERSION 环境变量注入版本号（如 VERSION=1.0.1）
+# CI releases inject the version via the VERSION env var (e.g. VERSION=1.0.1)
 if [ -n "${VERSION:-}" ]; then
   plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 fi

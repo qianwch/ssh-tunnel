@@ -21,6 +21,8 @@ macOS 菜单栏应用：管理多条 SSH 隧道，基于系统 `/usr/bin/ssh` �
 
 ## 构建
 
+[![CI](https://github.com/qianwch/ssh-tunnel/actions/workflows/ci.yml/badge.svg)](https://github.com/qianwch/ssh-tunnel/actions/workflows/ci.yml)
+
 要求 macOS 13+、Xcode 命令行工具（Swift 5.9+）。
 
 ```sh
@@ -30,6 +32,12 @@ make app     # 打包 dist/SSH Tunnel.app（bash scripts/make_app.sh，ad-hoc �
 ```
 
 ## 安装
+
+从 [Releases](https://github.com/qianwch/ssh-tunnel/releases) 页面下载 `SSH-Tunnel-<version>.zip`，解压后将 "SSH Tunnel.app" 拖入 /Applications。
+应用为 ad-hoc 签名、未公证，首次启动请右键 → 打开，或执行
+`xattr -d com.apple.quarantine "/Applications/SSH Tunnel.app"`。
+
+也可以自行构建：
 
 ```sh
 make app
@@ -92,3 +100,11 @@ open dist   # 将 "SSH Tunnel.app" 拖入 /Applications
 
 集成测试说明：仓库单元/集成测试（`make test`）使用假 ssh 脚本与 mock
 进程句柄覆盖状态机、收养、askpass 等逻辑，无需真实 SSH 主机即可全绿。
+
+## 设计文档
+
+架构、状态机与错误处理见 [docs/design.md](docs/design.md)（英文）。
+
+## 许可证
+
+[MIT](LICENSE)

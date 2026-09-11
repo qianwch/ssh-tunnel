@@ -1,7 +1,7 @@
 # SSH Tunnel (SSH隧道) Design Document
 
 Date: 2026-08-09
-Status: Approved by the user
+Status: Implemented (v1.0.0)
 
 ## 1. Project Overview
 
@@ -81,7 +81,7 @@ enum AuthMethod: Codable {
 }
 ```
 
-Keychain entries: service = `com.sshtunnel.app`, account = `<tunnelID>`, storing only the password/passphrase itself; plaintext secrets never appear in tunnels.json.
+Keychain entries: service = `io.github.qianwch.sshtunnel`, account = `<tunnelID>`, storing only the password/passphrase itself; plaintext secrets never appear in tunnels.json.
 
 ## 5. SSH Process Management and Authentication Injection
 

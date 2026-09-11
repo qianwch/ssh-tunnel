@@ -1,13 +1,13 @@
 import Foundation
 import Network
 
-/// NWPathMonitor 薄封装：网络可达性变化时回调（主队列，仅在状态变化时触发）。
+/// Thin NWPathMonitor wrapper: calls back on network reachability changes (main queue, only fires when the status changes).
 final class NetworkMonitor {
-    /// 参数：网络是否可达（path.status == .satisfied）
+    /// Parameter: whether the network is reachable (path.status == .satisfied)
     var onChange: ((Bool) -> Void)?
 
     private var monitor: NWPathMonitor?
-    private let queue = DispatchQueue(label: "com.sshtunnel.network-monitor")
+    private let queue = DispatchQueue(label: "io.github.qianwch.sshtunnel.network-monitor")
     private var lastSatisfied: Bool?
 
     func start() {

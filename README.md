@@ -22,6 +22,8 @@ A macOS menu bar app for managing multiple SSH tunnels, built on top of the syst
 
 ## Build
 
+[![CI](https://github.com/qianwch/ssh-tunnel/actions/workflows/ci.yml/badge.svg)](https://github.com/qianwch/ssh-tunnel/actions/workflows/ci.yml)
+
 Requires macOS 13+ and Xcode Command Line Tools (Swift 5.9+).
 
 ```sh
@@ -31,6 +33,12 @@ make app     # package dist/SSH Tunnel.app (bash scripts/make_app.sh, ad-hoc sig
 ```
 
 ## Install
+
+Download `SSH-Tunnel-<version>.zip` from the [Releases](https://github.com/qianwch/ssh-tunnel/releases) page, unzip, and drag "SSH Tunnel.app" into /Applications.
+The app is ad-hoc signed and not notarized, so on first launch right-click → Open, or run
+`xattr -d com.apple.quarantine "/Applications/SSH Tunnel.app"`.
+
+Or build it yourself:
 
 ```sh
 make app
@@ -99,3 +107,11 @@ Beyond the automated tests, walk through these against a real SSH host before a 
 
 Integration testing note: the repo's unit/integration tests (`make test`) cover the state machine,
 adoption, askpass, etc. with fake ssh scripts and mocked process handles — they pass without a real SSH host.
+
+## Design
+
+Architecture, state machine and error handling are described in [docs/design.md](docs/design.md).
+
+## License
+
+[MIT](LICENSE)

@@ -1,10 +1,10 @@
 import Foundation
 
-/// 项目级路径约定
+/// Project-level path conventions
 enum AppPaths {
-    /// 数据目录：默认 ~/Library/Application Support/SSH Tunnel/，
-    /// 可用环境变量 SSHTUNNEL_DATA_DIR 覆盖（测试用）。本属性无副作用；
-    /// 需要确保目录存在时调用 `ensureDataDir()`。
+    /// Data directory: defaults to ~/Library/Application Support/SSH Tunnel/,
+    /// overridable via the SSHTUNNEL_DATA_DIR environment variable (for tests). This property has no side effects;
+    /// call `ensureDataDir()` when the directory must exist.
     static var dataDir: URL {
         if let override = ProcessInfo.processInfo.environment["SSHTUNNEL_DATA_DIR"] {
             return URL(fileURLWithPath: override, isDirectory: true)
@@ -13,7 +13,7 @@ enum AppPaths {
             .appendingPathComponent("Library/Application Support/SSH Tunnel", isDirectory: true)
     }
 
-    /// 确保数据目录存在（写入方在写文件前调用）。
+    /// Ensures the data directory exists (writers call this before writing files).
     @discardableResult
     static func ensureDataDir() throws -> URL {
         let dir = dataDir
@@ -25,17 +25,17 @@ enum AppPaths {
         dataDir.appendingPathComponent("tunnels.json")
     }
 
-    /// Keychain 约定
-    static let keychainService = "com.sshtunnel.app"
+    /// Keychain conventions
+    static let keychainService = "io.github.qianwch.sshtunnel"
 }
 
 struct ConfigStore {
     func load() -> [TunnelConfig] {
         let file = AppPaths.tunnelsFile
         let fm = FileManager.default
-        // 文件不存在 = 首次运行，正常返回空
+        // Missing file = first run; return empty normally
         guard fm.fileExists(atPath: file.path) else { return [] }
-        // 文件存在但读不出或解不开：改名 .bak 保留现场，避免后续 save() 覆盖丢数据
+        // File exists but is unreadable or undecodable: rename to .bak to preserve it, so a later save() does not overwrite and lose data
         guard let data = try? Data(contentsOf: file),
               let configs = try? JSONDecoder().decode([TunnelConfig].self, from: data) else {
             let bak = file.deletingPathExtension().appendingPathExtension("json.bak")
